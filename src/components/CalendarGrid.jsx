@@ -1,5 +1,4 @@
 import React from 'react';
-import { CheckCircle2, Clock } from 'lucide-react';
 import { formatGrams, formatRupees, getTodayStr } from '../utils/format';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -8,7 +7,6 @@ export default function CalendarGrid({ month, dailyEntries = [], onSelectDate })
   const [year, mon] = month.split('-').map(Number);
   const firstDay = new Date(year, mon - 1, 1);
   const daysInMonth = new Date(year, mon, 0).getDate();
-  // Monday-first offset (0 = Mon ... 6 = Sun)
   const startOffset = (firstDay.getDay() + 6) % 7;
 
   const entryMap = {};
@@ -55,7 +53,6 @@ export default function CalendarGrid({ month, dailyEntries = [], onSelectDate })
           const hasCow = Number(entry?.cowLiters || 0) > 0;
           const hasBuf = Number(entry?.buffaloLiters || 0) > 0;
           const hasGhee = Number(entry?.gheeGrams || 0) > 0;
-          const isPending = entry?.status === 'pending';
           const isEmpty = !entry || (!hasCow && !hasBuf && !hasGhee);
 
           return (
@@ -77,18 +74,6 @@ export default function CalendarGrid({ month, dailyEntries = [], onSelectDate })
                 >
                   {day}
                 </span>
-                {entry &&
-                  (isPending ? (
-                    <Clock
-                      title="Logged by customer — pending dairy confirmation"
-                      className="w-3.5 h-3.5 text-amber-500 shrink-0"
-                    />
-                  ) : (
-                    <CheckCircle2
-                      title="Confirmed by dairy"
-                      className="w-3.5 h-3.5 text-emerald-600 shrink-0"
-                    />
-                  ))}
               </div>
 
               {isEmpty ? (

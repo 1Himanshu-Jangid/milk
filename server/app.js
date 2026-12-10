@@ -1,10 +1,9 @@
 import express from 'express';
 import {
-  clearAllEntriesAndCustomers,
+  clearAllData,
   computeMonthlySummary,
   getStorageInfo,
   readDb,
-  resetToDemo,
   round2,
   writeDb,
 } from './store.js';
@@ -27,21 +26,7 @@ function getCurrentDate() {
   ).padStart(2, '0')}`;
 }
 
-function makeUniqueToken(name, existingTokens) {
-  const slug =
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '')
-      .slice(0, 8) || 'cust';
-  let token = '';
-  do {
-    const num = Math.floor(1000 + Math.random() * 9000);
-    token = `${slug}-${num}`;
-  } while (existingTokens.has(token));
-  return token;
-}
-
-// Public info for landing/portal screen (demo shortcuts + dairy branding)
+// Public info for login header
 app.get(
   '/api/public/info',
   asyncHandler(async (req, res) => {
@@ -50,13 +35,7 @@ app.get(
       dairyName: db.settings.dairyName,
       rates: db.settings.rates,
       storage: getStorageInfo(),
-      customerCount: db.customers.filter((c) => c.active !== false).length,
-      sampleCustomers: db.customers.slice(0, 28).map((c) => ({
-        id: c.id,
-        name: c.name,
-        token: c.token,
-        primaryProduct: c.primaryProduct,
-      })),
+      customerCount: db.customers.length,
     });
   })
 );
@@ -70,7 +49,7 @@ app.post(
     if (String(pin || '') === String(db.settings.ownerPin || '1234')) {
       return res.json({ ok: true });
     }
-    return res.status(401).json({ ok: false, error: 'Incorrect Owner PIN' });
+    return res.status(401).json({ ok: false, error: 'Incorrect PIN' });
   })
 );
 
@@ -82,7 +61,7 @@ app.get(
     const month = String(req.query.month || getCurrentMonth());
     const date = String(req.query.date || getCurrentDate());
 
-    const summaries = db.customers.map((cust) => {
+    const customers = db.customers.map((cust) => {
       const summary = computeMonthlySummary(db, cust.id, month);
       const dayEntry = db.entries[`${cust.id}_${date}`] || null;
       return {
@@ -90,19 +69,6 @@ app.get(
         dayEntry,
       };
     });
-
-    const pendingEntries = Object.values(db.entries)
-      .filter((e) => e.status === 'pending')
-      .map((e) => {
-        const cust = db.customers.find((c) => c.id === e.customerId);
-        return {
-          ...e,
-          customerName: cust?.name || 'Unknown',
-          customerPhone: cust?.phone || '',
-          primaryProduct: cust?.primaryProduct || 'cow',
-        };
-      })
-      .sort((a, b) => b.date.localeCompare(a.date));
 
     res.json({
       storage: getStorageInfo(),
@@ -114,9 +80,22 @@ app.get(
       },
       month,
       date,
-      customers: summaries,
-      pendingEntries,
+      customers,
     });
+  })
+);
+
+// Single customer monthly summary (for viewing/editing full month calendar)
+app.get(
+  '/api/owner/customers/:id/month',
+  asyncHandler(async (req, res) => {
+    const db = await readDb();
+    const month = String(req.query.month || getCurrentMonth());
+    const summary = computeMonthlySummary(db, req.params.id, month);
+    if (!summary) {
+      return res.status(404).json({ error: 'Customer not found' });
+    }
+    res.json(summary);
   })
 );
 
@@ -158,11 +137,9 @@ app.post(
       return res.status(400).json({ error: 'Customer name is required' });
     }
 
-    const existingTokens = new Set(db.customers.map((c) => c.token));
     const id = `c${Date.now()}`;
     const newCustomer = {
       id,
-      token: makeUniqueToken(String(name), existingTokens),
       name: String(name).trim(),
       phone: String(phone || '').replace(/\D/g, '').slice(-10),
       primaryProduct: ['cow', 'buffalo', 'ghee'].includes(primaryProduct)
@@ -186,7 +163,7 @@ app.put(
     const idx = db.customers.findIndex((c) => c.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Customer not found' });
 
-    const { name, phone, primaryProduct, customRates, active } = req.body || {};
+    const { name, phone, primaryProduct, customRates } = req.body || {};
     const existing = db.customers[idx];
 
     db.customers[idx] = {
@@ -197,7 +174,6 @@ app.put(
         ? primaryProduct
         : existing.primaryProduct,
       customRates: customRates !== undefined ? customRates : existing.customRates,
-      active: active !== undefined ? Boolean(active) : existing.active,
     };
 
     await writeDb(db);
@@ -223,30 +199,21 @@ app.delete(
   })
 );
 
-// Create or update daily entry (Milk & Ghee)
-// Zero-by-default rule: if cowLiters, buffaloLiters, and gheeGrams are all 0, delete the entry!
+// Save or clear daily entry (owner-only; Zero-by-default: 0 deletes entry)
 app.post(
   '/api/entries',
   asyncHandler(async (req, res) => {
     const db = await readDb();
     const {
       customerId,
-      token,
       date,
       cowLiters = 0,
       buffaloLiters = 0,
       gheeGrams = 0,
       note = '',
-      actor = 'owner',
     } = req.body || {};
 
-    let customer = null;
-    if (customerId) {
-      customer = db.customers.find((c) => c.id === customerId);
-    } else if (token) {
-      customer = db.customers.find((c) => c.token === token);
-    }
-
+    const customer = db.customers.find((c) => c.id === customerId);
     if (!customer) {
       return res.status(404).json({ error: 'Customer not found' });
     }
@@ -255,15 +222,6 @@ app.post(
     }
 
     const key = `${customer.id}_${date}`;
-    const existing = db.entries[key];
-
-    if (actor === 'customer' && existing && existing.status === 'confirmed') {
-      return res.status(403).json({
-        error:
-          'This date is already confirmed by the dairy. Please contact the owner if you need a correction.',
-      });
-    }
-
     const c = Math.max(0, round2(cowLiters));
     const b = Math.max(0, round2(buffaloLiters));
     const g = Math.max(0, Math.round(Number(gheeGrams || 0)));
@@ -282,8 +240,6 @@ app.post(
       buffaloLiters: b,
       gheeGrams: g,
       note: String(note || '').trim().slice(0, 140),
-      loggedBy: actor === 'customer' ? 'customer' : 'owner',
-      status: actor === 'customer' ? 'pending' : 'confirmed',
       updatedAt: new Date().toISOString(),
     };
 
@@ -293,39 +249,12 @@ app.post(
   })
 );
 
-// Confirm customer-logged entries
-app.post(
-  '/api/entries/confirm',
-  asyncHandler(async (req, res) => {
-    const db = await readDb();
-    const { entryId, all } = req.body || {};
-
-    let confirmedCount = 0;
-    if (all) {
-      for (const key of Object.keys(db.entries)) {
-        if (db.entries[key].status === 'pending') {
-          db.entries[key].status = 'confirmed';
-          db.entries[key].updatedAt = new Date().toISOString();
-          confirmedCount++;
-        }
-      }
-    } else if (entryId && db.entries[entryId]) {
-      db.entries[entryId].status = 'confirmed';
-      db.entries[entryId].updatedAt = new Date().toISOString();
-      confirmedCount = 1;
-    }
-
-    await writeDb(db);
-    res.json({ ok: true, confirmedCount });
-  })
-);
-
 // Payments
 app.post(
   '/api/payments',
   asyncHandler(async (req, res) => {
     const db = await readDb();
-    const { customerId, month, amount, method = 'UPI', date, note = '' } = req.body || {};
+    const { customerId, month, amount, method = 'Cash', date, note = '' } = req.body || {};
     const amt = round2(amount);
     if (!customerId || amt <= 0) {
       return res.status(400).json({ error: 'Customer and positive amount required' });
@@ -355,42 +284,11 @@ app.delete(
   })
 );
 
-// Customer private Milk Card view
-app.get(
-  '/api/card/:token',
-  asyncHandler(async (req, res) => {
-    const db = await readDb();
-    const customer = db.customers.find((c) => c.token === req.params.token);
-    if (!customer) {
-      return res.status(404).json({ error: 'Milk card link not found' });
-    }
-    const month = String(req.query.month || getCurrentMonth());
-    const summary = computeMonthlySummary(db, customer.id, month);
-
-    res.json({
-      dairy: {
-        dairyName: db.settings.dairyName,
-        ownerPhone: db.settings.ownerPhone,
-        upiId: db.settings.upiId,
-      },
-      ...summary,
-    });
-  })
-);
-
-// Demo helpers
+// Clear all data
 app.post(
-  '/api/demo/reset',
+  '/api/owner/clear',
   asyncHandler(async (req, res) => {
-    await resetToDemo();
-    res.json({ ok: true });
-  })
-);
-
-app.post(
-  '/api/demo/clear',
-  asyncHandler(async (req, res) => {
-    await clearAllEntriesAndCustomers();
+    await clearAllData();
     res.json({ ok: true });
   })
 );

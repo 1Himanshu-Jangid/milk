@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Lock, Milk, Sparkles, Trash2, X } from 'lucide-react';
+import { Check, Milk, Sparkles, Trash2, X } from 'lucide-react';
 import { formatGrams, formatPrettyDate, formatRupees, round2 } from '../utils/format';
 
 const MILK_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3];
@@ -12,7 +12,6 @@ export default function EntryEditorModal({
   customer,
   rates,
   entry,
-  actor = 'customer', // 'customer' | 'owner'
   onSaved,
 }) {
   const [milkType, setMilkType] = useState('cow');
@@ -46,8 +45,6 @@ export default function EntryEditorModal({
 
   if (!isOpen || !customer) return null;
 
-  const isLockedForCustomer = actor === 'customer' && entry?.status === 'confirmed';
-
   const activeMilkQty = milkType === 'cow' ? cowLiters : buffaloLiters;
   const setActiveMilkQty = (val) => {
     const num = Math.max(0, Number(val || 0));
@@ -78,7 +75,6 @@ export default function EntryEditorModal({
           buffaloLiters: Number(bVal || 0),
           gheeGrams: Number(gVal || 0),
           note,
-          actor,
         }),
       });
       const data = await res.json();
@@ -99,7 +95,6 @@ export default function EntryEditorModal({
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs p-0 sm:p-4">
       <div className="w-full max-w-md bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-        {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-dairy-600">
@@ -119,18 +114,6 @@ export default function EntryEditorModal({
         </div>
 
         <div className="p-5 space-y-5 overflow-y-auto">
-          {isLockedForCustomer && (
-            <div className="flex items-start gap-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm">
-              <Lock className="w-4 h-4 mt-0.5 shrink-0 text-emerald-700" />
-              <div>
-                <p className="font-semibold">Confirmed by Dairy</p>
-                <p className="text-xs text-emerald-700 mt-0.5">
-                  This day is locked. Contact the dairy owner if any correction is needed.
-                </p>
-              </div>
-            </div>
-          )}
-
           {/* Section 1: MILK */}
           <div className="rounded-xl border border-dairy-200 bg-dairy-50/40 p-4 space-y-3">
             <div className="flex items-center justify-between">
@@ -152,11 +135,9 @@ export default function EntryEditorModal({
               </span>
             </div>
 
-            {/* Cow vs Buffalo selector */}
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                disabled={isLockedForCustomer}
                 onClick={() => setMilkType('cow')}
                 className={`py-2 px-3 rounded-lg text-sm font-semibold border transition ${
                   milkType === 'cow'
@@ -168,7 +149,6 @@ export default function EntryEditorModal({
               </button>
               <button
                 type="button"
-                disabled={isLockedForCustomer}
                 onClick={() => setMilkType('buffalo')}
                 className={`py-2 px-3 rounded-lg text-sm font-semibold border transition ${
                   milkType === 'buffalo'
@@ -180,11 +160,9 @@ export default function EntryEditorModal({
               </button>
             </div>
 
-            {/* Quick Liters Chips */}
             <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
-                disabled={isLockedForCustomer}
                 onClick={() => setActiveMilkQty(0)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
                   activeMilkQty === 0
@@ -198,7 +176,6 @@ export default function EntryEditorModal({
                 <button
                   key={q}
                   type="button"
-                  disabled={isLockedForCustomer}
                   onClick={() => setActiveMilkQty(q)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
                     Number(activeMilkQty) === q
@@ -219,7 +196,6 @@ export default function EntryEditorModal({
                 type="number"
                 step="0.25"
                 min="0"
-                disabled={isLockedForCustomer}
                 value={activeMilkQty}
                 onChange={(e) => setActiveMilkQty(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-dairy-500"
@@ -247,7 +223,6 @@ export default function EntryEditorModal({
             <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
-                disabled={isLockedForCustomer}
                 onClick={() => setGheeGrams(0)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
                   Number(gheeGrams) === 0
@@ -261,7 +236,6 @@ export default function EntryEditorModal({
                 <button
                   key={g}
                   type="button"
-                  disabled={isLockedForCustomer}
                   onClick={() => setGheeGrams(g)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
                     Number(gheeGrams) === g
@@ -282,7 +256,6 @@ export default function EntryEditorModal({
                 type="number"
                 step="50"
                 min="0"
-                disabled={isLockedForCustomer}
                 value={gheeGrams}
                 onChange={(e) => setGheeGrams(Math.max(0, Number(e.target.value || 0)))}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
@@ -297,8 +270,7 @@ export default function EntryEditorModal({
             </label>
             <input
               type="text"
-              disabled={isLockedForCustomer}
-              placeholder="e.g. Extra milk for guests, 500g ghee jar"
+              placeholder="e.g. Extra 1L, 500g ghee jar"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-dairy-500"
@@ -312,7 +284,6 @@ export default function EntryEditorModal({
           )}
         </div>
 
-        {/* Footer */}
         <div className="px-5 py-4 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-3">
           <div>
             <p className="text-xs text-slate-500">Day Total</p>
@@ -321,38 +292,28 @@ export default function EntryEditorModal({
             </p>
           </div>
 
-          {!isLockedForCustomer ? (
-            <div className="flex items-center gap-2">
-              {entry && (
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => submitEntry(0, 0, 0)}
-                  title="Clear day to 0"
-                  className="p-2.5 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              )}
+          <div className="flex items-center gap-2">
+            {entry && (
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => submitEntry(cowLiters, buffaloLiters, gheeGrams)}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-dairy-600 hover:bg-dairy-700 text-white font-semibold text-sm shadow-sm disabled:opacity-50"
+                onClick={() => submitEntry(0, 0, 0)}
+                title="Clear day to 0"
+                className="p-2.5 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50"
               >
-                <Check className="w-4 h-4" />
-                {saving ? 'Saving...' : dayTotal === 0 ? 'Keep Empty (₹0)' : 'Save Entry'}
+                <Trash2 className="w-4 h-4" />
               </button>
-            </div>
-          ) : (
+            )}
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 font-semibold text-sm"
+              disabled={saving}
+              onClick={() => submitEntry(cowLiters, buffaloLiters, gheeGrams)}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-dairy-600 hover:bg-dairy-700 text-white font-semibold text-sm shadow-sm disabled:opacity-50"
             >
-              Close
+              <Check className="w-4 h-4" />
+              {saving ? 'Saving...' : dayTotal === 0 ? 'Keep Empty (₹0)' : 'Save Entry'}
             </button>
-          )}
+          </div>
         </div>
       </div>
     </div>

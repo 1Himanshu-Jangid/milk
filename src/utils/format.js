@@ -4,10 +4,13 @@ export function round2(n) {
 
 export function formatRupees(amount) {
   const val = round2(amount || 0);
-  return '₹' + val.toLocaleString('en-IN', {
-    minimumFractionDigits: val % 1 === 0 ? 0 : 2,
-    maximumFractionDigits: 2,
-  });
+  return (
+    '₹' +
+    val.toLocaleString('en-IN', {
+      minimumFractionDigits: val % 1 === 0 ? 0 : 2,
+      maximumFractionDigits: 2,
+    })
+  );
 }
 
 export function formatGrams(grams) {
@@ -24,6 +27,14 @@ export function getTodayStr() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
     d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+export function shiftDateStr(dateStr, deltaDays) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + deltaDays);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+    dt.getDate()
   ).padStart(2, '0')}`;
 }
 
@@ -55,7 +66,7 @@ export function formatPrettyDate(dateStr) {
   });
 }
 
-export function buildWhatsAppBillText({ dairyName, upiId, summary, cardUrl }) {
+export function buildWhatsAppBillText({ dairyName, upiId, summary }) {
   const lines = [
     `Namaste ${summary.customer.name} ji,`,
     `Your Dairy Bill from *${dairyName}* for *${getMonthLabel(summary.month)}*:`,
@@ -91,10 +102,6 @@ export function buildWhatsAppBillText({ dairyName, upiId, summary, cardUrl }) {
 
   if (upiId) {
     lines.push(`UPI ID: ${upiId}`);
-  }
-  if (cardUrl) {
-    lines.push('');
-    lines.push(`View your daily Milk Card: ${cardUrl}`);
   }
 
   return lines.join('\n');
