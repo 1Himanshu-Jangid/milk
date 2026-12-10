@@ -15,19 +15,39 @@ const REDIS_URL =
 const REDIS_TOKEN =
   process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const REDIS_KEY = 'milk_khata_db_v2';
+const GOOGLE_SCRIPT_URL = process.env.GOOGLE_SCRIPT_URL || '';
 
 export function round2(n) {
   return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 }
 
 export function getStorageInfo() {
+  if (GOOGLE_SCRIPT_URL) {
+    return {
+      mode: 'google-sheets',
+      persistent: true,
+      gmailConfigured: Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD),
+    };
+  }
   if (REDIS_URL && REDIS_TOKEN) {
-    return { mode: 'upstash-redis', persistent: true };
+    return {
+      mode: 'upstash-redis',
+      persistent: true,
+      gmailConfigured: Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD),
+    };
   }
   if (process.env.VERCEL) {
-    return { mode: 'vercel-tmp', persistent: false };
+    return {
+      mode: 'vercel-tmp',
+      persistent: false,
+      gmailConfigured: Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD),
+    };
   }
-  return { mode: 'local-disk', persistent: true };
+  return {
+    mode: 'local-disk',
+    persistent: true,
+    gmailConfigured: Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD),
+  };
 }
 
 function createCleanData() {
@@ -36,6 +56,7 @@ function createCleanData() {
       dairyName: 'My Milk Business',
       ownerPhone: '',
       upiId: '',
+      backupEmail: '',
       ownerPin: '1234',
       rates: {
         cow: 65,
@@ -76,6 +97,20 @@ function ensureLocalDb() {
 }
 
 export async function readDb() {
+  if (GOOGLE_SCRIPT_URL) {
+    const res = await fetch(GOOGLE_SCRIPT_URL, { redirect: 'follow' });
+    if (!res.ok) {
+      throw new Error(`Google Script GET error ${res.status}`);
+    }
+    const json = await res.json();
+    if (json?.data && json.data.settings) {
+      return json.data;
+    }
+    const clean = createCleanData();
+    await writeDb(clean);
+    return clean;
+  }
+
   if (REDIS_URL && REDIS_TOKEN) {
     const data = await redisCommand(`/get/${REDIS_KEY}`, 'GET');
     if (data?.result) {
@@ -92,6 +127,19 @@ export async function readDb() {
 }
 
 export async function writeDb(db) {
+  if (GOOGLE_SCRIPT_URL) {
+    const res = await fetch(GOOGLE_SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(db),
+      redirect: 'follow',
+    });
+    if (!res.ok) {
+      throw new Error(`Google Script POST error ${res.status}`);
+    }
+    return;
+  }
+
   if (REDIS_URL && REDIS_TOKEN) {
     await redisCommand(`/set/${REDIS_KEY}`, 'POST', JSON.stringify(db));
     return;
@@ -103,6 +151,33 @@ export async function writeDb(db) {
   const tmpPath = `${DB_PATH}.tmp`;
   fs.writeFileSync(tmpPath, JSON.stringify(db, null, 2), 'utf-8');
   fs.renameSync(tmpPath, DB_PATH);
+}
+
+export async function importDb(payload) {
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    !Array.isArray(payload.customers) ||
+    typeof payload.entries !== 'object'
+  ) {
+    throw new Error('Invalid backup file format');
+  }
+  const defaults = createCleanData();
+  const normalized = {
+    settings: {
+      ...defaults.settings,
+      ...(payload.settings || {}),
+      rates: {
+        ...defaults.settings.rates,
+        ...(payload.settings?.rates || {}),
+      },
+    },
+    customers: payload.customers,
+    entries: payload.entries || {},
+    payments: Array.isArray(payload.payments) ? payload.payments : [],
+  };
+  await writeDb(normalized);
+  return normalized;
 }
 
 export async function clearAllData() {

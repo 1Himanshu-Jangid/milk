@@ -1,8 +1,10 @@
 import express from 'express';
+import nodemailer from 'nodemailer';
 import {
   clearAllData,
   computeMonthlySummary,
   getStorageInfo,
+  importDb,
   readDb,
   round2,
   writeDb,
@@ -76,6 +78,7 @@ app.get(
         dairyName: db.settings.dairyName,
         ownerPhone: db.settings.ownerPhone,
         upiId: db.settings.upiId,
+        backupEmail: db.settings.backupEmail || '',
         rates: db.settings.rates,
       },
       month,
@@ -104,13 +107,14 @@ app.put(
   '/api/owner/settings',
   asyncHandler(async (req, res) => {
     const db = await readDb();
-    const { dairyName, ownerPhone, upiId, ownerPin, rates } = req.body || {};
+    const { dairyName, ownerPhone, upiId, backupEmail, ownerPin, rates } = req.body || {};
 
     if (dairyName !== undefined) {
       db.settings.dairyName = String(dairyName).trim() || db.settings.dairyName;
     }
     if (ownerPhone !== undefined) db.settings.ownerPhone = String(ownerPhone).trim();
     if (upiId !== undefined) db.settings.upiId = String(upiId).trim();
+    if (backupEmail !== undefined) db.settings.backupEmail = String(backupEmail).trim();
     if (ownerPin !== undefined && String(ownerPin).trim().length >= 4) {
       db.settings.ownerPin = String(ownerPin).trim();
     }
@@ -281,6 +285,110 @@ app.delete(
     db.payments = db.payments.filter((p) => p.id !== req.params.id);
     await writeDb(db);
     res.json({ ok: true });
+  })
+);
+
+// Export full JSON backup
+app.get(
+  '/api/owner/export',
+  asyncHandler(async (req, res) => {
+    const db = await readDb();
+    const date = getCurrentDate();
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="milk-backup-${date}.json"`
+    );
+    res.send(JSON.stringify(db, null, 2));
+  })
+);
+
+// Restore from JSON backup
+app.post(
+  '/api/owner/import',
+  asyncHandler(async (req, res) => {
+    const restored = await importDb(req.body);
+    res.json({
+      ok: true,
+      customerCount: restored.customers.length,
+      entryCount: Object.keys(restored.entries).length,
+    });
+  })
+);
+
+// Email backup + monthly summary to Gmail
+app.post(
+  '/api/owner/email-backup',
+  asyncHandler(async (req, res) => {
+    const db = await readDb();
+    const month = String(req.body?.month || getCurrentMonth());
+    const toEmail = String(
+      req.body?.toEmail || db.settings.backupEmail || process.env.GMAIL_USER || ''
+    ).trim();
+
+    if (!toEmail) {
+      return res.status(400).json({ error: 'Please enter your Gmail address first.' });
+    }
+
+    const lines = [
+      `${db.settings.dairyName} - Backup & Monthly Summary (${month})`,
+      `Customers: ${db.customers.length}`,
+      '',
+    ];
+    let grandTotal = 0;
+    let grandDue = 0;
+    for (const c of db.customers) {
+      const s = computeMonthlySummary(db, c.id, month);
+      grandTotal = round2(grandTotal + s.totalBill);
+      grandDue = round2(grandDue + s.balanceDue);
+      lines.push(
+        `- ${c.name}: Cow ${s.cowLiters}L | Buf ${s.buffaloLiters}L | Ghee ${s.gheeGrams}g | Bill ₹${s.totalBill} | Due ₹${s.balanceDue}`
+      );
+    }
+    lines.push('');
+    lines.push(`Grand Total: ₹${grandTotal} | Total Due: ₹${grandDue}`);
+
+    const summaryText = lines.join('\n');
+    const gmailUser = process.env.GMAIL_USER || '';
+    const gmailPass = process.env.GMAIL_APP_PASSWORD || '';
+
+    if (gmailUser && gmailPass) {
+      const transporter = nodemailer.createTransport({
+        service: 'gmail',
+        auth: { user: gmailUser, pass: gmailPass },
+      });
+
+      const date = getCurrentDate();
+      await transporter.sendMail({
+        from: `"${db.settings.dairyName}" <${gmailUser}>`,
+        to: toEmail,
+        subject: `${db.settings.dairyName} Backup (${date})`,
+        text: `${summaryText}\n\nFull JSON backup is attached so you can restore anytime.`,
+        attachments: [
+          {
+            filename: `milk-backup-${date}.json`,
+            content: JSON.stringify(db, null, 2),
+            contentType: 'application/json',
+          },
+        ],
+      });
+
+      return res.json({ ok: true, sentViaSmtp: true, toEmail });
+    }
+
+    // Fallback: return Gmail Compose URL so user can save summary to their Gmail in 1 click
+    const subject = encodeURIComponent(`${db.settings.dairyName} Summary (${month})`);
+    const body = encodeURIComponent(summaryText);
+    const gmailComposeUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+      toEmail
+    )}&su=${subject}&body=${body}`;
+
+    return res.json({
+      ok: true,
+      sentViaSmtp: false,
+      gmailComposeUrl,
+      summaryText,
+    });
   })
 );
 

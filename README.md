@@ -4,8 +4,8 @@ A mobile-first web app for managing daily **Cow Milk**, **Buffalo Milk**, and **
 
 ## Key Features
 - **Zero-by-Default Calendar:** Every new date starts empty (`₹0`). If a customer skips 2–3 days, nothing is added or counted.
-- **Customer "My Milk Card":** Customers open their private link (`/?card=<token>`) to log daily Milk (Cow/Buffalo) and Ghee purchases and view their live monthly total.
-- **Owner Dashboard:** Confirm customer-logged entries in 1 tap, log entries on behalf of customers, track Cash/UPI payments, and send formatted monthly bills via WhatsApp.
+- **Daily Entry & Monthly Money:** Owner-managed Cow Milk, Buffalo Milk, and Ghee entries with day-by-day cross-check tables and 1-click WhatsApp bills.
+- **Save to Gmail / Google Account:** Send backups to Gmail, download/restore `.json` backups, or connect a free Google Sheet in your Google Drive (`GOOGLE_SCRIPT_URL`) for automatic 24×7 cloud saving.
 
 ## Run Locally
 ```bash
@@ -13,13 +13,18 @@ npm install
 npm run build
 npm start
 ```
-Open `http://localhost:3001` (Demo Owner PIN: `1234`).
+Open `http://localhost:3001`.
 
 ---
 
-## Deploy 24×7 for Free on Vercel
+## Deploy 24×7 for Free on Vercel (Saved to Your Google Account)
 1. Import `1Himanshu-Jangid/milk` into https://vercel.com/new (auto-detected via `vercel.json` and `api/index.js`).
-2. For **permanent 24×7 storage**, open your Vercel project → **Storage → Marketplace → Upstash Redis** (free tier) and connect it to the project (this sets `KV_REST_API_URL` & `KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN`).
+2. **Option A — Auto-Save to Google Drive/Sheet (Same Gmail Account):**
+   - Open https://sheets.new (signed into your Gmail) and create a blank sheet.
+   - Go to **Extensions → Apps Script**, paste the code from `deploy/google-apps-script.js`, and click **Deploy → New deployment → Web app** (`Execute as: Me`, `Who has access: Anyone`).
+   - Copy the Web App URL and add it in Vercel → **Settings → Environment Variables** as `GOOGLE_SCRIPT_URL`, then redeploy.
+3. **Option B — Direct Email Backups to Gmail:**
+   - Add `GMAIL_USER` (your Gmail) and `GMAIL_APP_PASSWORD` (16-char Google App Password) in Vercel Environment Variables so **Send Backup to Gmail** emails `.json` backups directly to your inbox.
 
 ---
 
