@@ -66,13 +66,52 @@ export function formatPrettyDate(dateStr) {
   });
 }
 
-export function buildWhatsAppBillText({ dairyName, upiId, summary }) {
+export function formatShortDate(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+  });
+}
+
+export function getMonthDates(monthStr) {
+  const [y, m] = monthStr.split('-').map(Number);
+  const days = new Date(y, m, 0).getDate();
+  const list = [];
+  for (let d = 1; d <= days; d++) {
+    const dateStr = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const dt = new Date(y, m - 1, d);
+    list.push({
+      day: d,
+      dateStr,
+      weekday: dt.toLocaleDateString('en-IN', { weekday: 'short' }),
+      label: dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+    });
+  }
+  return list;
+}
+
+export function buildWhatsAppBillText({ dairyName, upiId, summary, includeDaily = true }) {
   const lines = [
     `Namaste ${summary.customer.name} ji,`,
     `Your Dairy Bill from *${dairyName}* for *${getMonthLabel(summary.month)}*:`,
     '',
   ];
 
+  if (includeDaily && summary.dailyEntries?.length > 0) {
+    lines.push('*Day-by-Day Record:*');
+    for (const e of summary.dailyEntries) {
+      const parts = [];
+      if (Number(e.cowLiters) > 0) parts.push(`${e.cowLiters}L Cow`);
+      if (Number(e.buffaloLiters) > 0) parts.push(`${e.buffaloLiters}L Buffalo`);
+      if (Number(e.gheeGrams) > 0) parts.push(`${formatGrams(e.gheeGrams)} Ghee`);
+      lines.push(`${formatShortDate(e.date)}: ${parts.join(' + ')} (${formatRupees(e.dayAmount)})`);
+    }
+    lines.push('');
+  }
+
+  lines.push('*Monthly Summary:*');
   if (summary.cowLiters > 0) {
     lines.push(
       `• Cow Milk: ${summary.cowLiters} L × ₹${summary.rates.cow} = *${formatRupees(summary.cowAmount)}*`

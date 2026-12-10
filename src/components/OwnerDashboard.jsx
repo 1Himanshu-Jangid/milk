@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Copy,
   Edit3,
+  Eye,
   IndianRupee,
   MessageCircle,
   Milk,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import CustomerMonthModal from './CustomerMonthModal';
 import EntryEditorModal from './EntryEditorModal';
+import WhatsAppBillModal from './WhatsAppBillModal';
 import {
   buildWhatsAppBillText,
   buildWhatsAppUrl,
@@ -44,6 +46,7 @@ export default function OwnerDashboard() {
   // Modals
   const [entryModal, setEntryModal] = useState({ open: false, customer: null, rates: null, entry: null });
   const [monthModal, setMonthModal] = useState({ open: false, customerId: null });
+  const [whatsappModal, setWhatsappModal] = useState({ open: false, summary: null });
   const [customerModal, setCustomerModal] = useState({ open: false, editing: null });
   const [paymentModal, setPaymentModal] = useState({ open: false, summary: null });
 
@@ -646,7 +649,7 @@ export default function OwnerDashboard() {
                       onClick={() => setMonthModal({ open: true, customerId: s.customer.id })}
                       className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
                     >
-                      Calendar
+                      Day-by-Day
                     </button>
 
                     <button
@@ -667,10 +670,20 @@ export default function OwnerDashboard() {
                     <button
                       type="button"
                       onClick={() => sendWhatsAppBill(s)}
+                      title="Open WhatsApp with ready bill (just click Send)"
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
-                      WhatsApp
+                      Send Bill
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setWhatsappModal({ open: true, summary: s })}
+                      title="Preview or edit WhatsApp message"
+                      className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
                     </button>
 
                     <button
@@ -885,7 +898,17 @@ export default function OwnerDashboard() {
         onClose={() => setMonthModal({ open: false, customerId: null })}
         customerId={monthModal.customerId}
         initialMonth={month}
+        dairyName={dashboard?.settings?.dairyName}
+        upiId={dashboard?.settings?.upiId}
         onChanged={loadDashboard}
+      />
+
+      <WhatsAppBillModal
+        isOpen={whatsappModal.open}
+        onClose={() => setWhatsappModal({ open: false, summary: null })}
+        summary={whatsappModal.summary}
+        dairyName={dashboard?.settings?.dairyName}
+        upiId={dashboard?.settings?.upiId}
       />
 
       {customerModal.open && (
