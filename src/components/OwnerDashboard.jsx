@@ -6,7 +6,6 @@ import {
   Copy,
   Edit3,
   IndianRupee,
-  LogOut,
   MessageCircle,
   Milk,
   Plus,
@@ -32,7 +31,7 @@ import {
   shiftMonthStr,
 } from '../utils/format';
 
-export default function OwnerDashboard({ onLogout }) {
+export default function OwnerDashboard() {
   const [tab, setTab] = useState('daily'); // 'daily' | 'bills' | 'customers' | 'settings'
   const [month, setMonth] = useState(getCurrentMonthStr());
   const [date, setDate] = useState(getTodayStr());
@@ -298,16 +297,6 @@ export default function OwnerDashboard({ onLogout }) {
               <span className="hidden sm:inline">Add Customer</span>
               <span className="sm:hidden">Add</span>
             </button>
-            {onLogout && (
-              <button
-                type="button"
-                onClick={onLogout}
-                title="Lock / Sign Out"
-                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            )}
           </div>
         </div>
 
@@ -793,18 +782,6 @@ export default function OwnerDashboard({ onLogout }) {
                     type="text"
                     value={settingsForm.upiId}
                     onChange={(e) => setSettingsForm({ ...settingsForm, upiId: e.target.value })}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Change Owner PIN (default 1234)
-                  </label>
-                  <input
-                    type="password"
-                    placeholder="Leave blank to keep current"
-                    value={settingsForm.ownerPin}
-                    onChange={(e) => setSettingsForm({ ...settingsForm, ownerPin: e.target.value })}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
