@@ -354,6 +354,15 @@ app.post('/api/demo/clear', (req, res) => {
   res.json({ ok: true });
 });
 
+// Health check for PM2 / Nginx / uptime monitors
+app.get('/api/health', (req, res) => {
+  res.json({
+    ok: true,
+    status: 'healthy',
+    uptime: Math.round(process.uptime()),
+  });
+});
+
 // Serve built React app in production
 if (fs.existsSync(DIST_DIR)) {
   app.use(express.static(DIST_DIR));
@@ -362,6 +371,7 @@ if (fs.existsSync(DIST_DIR)) {
   });
 }
 
-app.listen(PORT, () => {
-  console.log(`Milk Khata server running on http://localhost:${PORT}`);
+const HOST = process.env.HOST || '0.0.0.0';
+app.listen(PORT, HOST, () => {
+  console.log(`Milk Khata server running on http://${HOST}:${PORT}`);
 });

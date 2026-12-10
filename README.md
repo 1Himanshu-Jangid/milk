@@ -14,3 +14,35 @@ npm run build
 npm start
 ```
 Open `http://localhost:3001` (Demo Owner PIN: `1234`).
+
+---
+
+## Deploy 24×7 on a Linux VPS (Ubuntu / Debian)
+Works on Oracle Cloud Always Free, DigitalOcean, Hostinger, AWS Lightsail, etc.
+
+1. SSH into your Ubuntu/Debian VPS and run:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/1Himanshu-Jangid/milk/main/deploy/vps-setup.sh | bash
+   ```
+2. Enable auto-start on VPS reboot (run the `sudo env ...` command printed by):
+   ```bash
+   pm2 startup
+   ```
+3. Open port 80/443 in your VPS firewall (and cloud security group if using Oracle/AWS):
+   ```bash
+   sudo ufw allow 'Nginx Full'
+   ```
+4. *(Optional)* Add free HTTPS if you point a domain name to your VPS IP:
+   ```bash
+   sudo apt install -y certbot python3-certbot-nginx
+   sudo certbot --nginx -d yourdomain.com
+   ```
+
+### Updating Later
+When you push changes to GitHub, SSH into the VPS and run:
+```bash
+cd /var/www/milk && git pull origin main && npm ci && npm run build && pm2 restart milk-khata
+```
+
+### Data Backup
+All dairy data is stored in `/var/www/milk/data/db.json` (configurable via the `DATA_DIR` environment variable).
