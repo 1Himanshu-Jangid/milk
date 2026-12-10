@@ -17,6 +17,12 @@ Open `http://localhost:3001` (Demo Owner PIN: `1234`).
 
 ---
 
+## Deploy 24×7 for Free on Vercel
+1. Import `1Himanshu-Jangid/milk` into https://vercel.com/new (auto-detected via `vercel.json` and `api/index.js`).
+2. For **permanent 24×7 storage**, open your Vercel project → **Storage → Marketplace → Upstash Redis** (free tier) and connect it to the project (this sets `KV_REST_API_URL` & `KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN`).
+
+---
+
 ## Deploy 24×7 on a Linux VPS (Ubuntu / Debian)
 Works on Oracle Cloud Always Free, DigitalOcean, Hostinger, AWS Lightsail, etc.
 

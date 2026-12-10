@@ -934,6 +934,24 @@ export default function OwnerDashboard({ onExit, onOpenCustomerCard }) {
             </form>
 
             <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+              <h3 className="text-sm font-bold text-slate-900">Storage Status</h3>
+              {dashboard?.storage?.mode === 'vercel-tmp' ? (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1">
+                  <p className="font-bold">Temporary Cloud Storage (/tmp)</p>
+                  <p>
+                    Right now this Vercel site uses temporary memory that can reset after idle restarts. To save customer data permanently for free, add <strong>Upstash Redis</strong> from Vercel Dashboard → Storage (sets <code>KV_REST_API_URL</code> & <code>KV_REST_API_TOKEN</code> automatically).
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900">
+                  <p className="font-bold">
+                    Permanent Storage Active ({dashboard?.storage?.mode === 'upstash-redis' ? 'Upstash Redis Cloud' : 'Local / VPS Disk'})
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
               <h3 className="text-sm font-bold text-slate-900">Demo & Data Management</h3>
               <p className="text-xs text-slate-600">
                 Want to start entering your own real 28+ customers? Clear the demo data or reset it anytime while testing.

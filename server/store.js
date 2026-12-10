@@ -5,8 +5,26 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
+  : process.env.VERCEL
+  ? '/tmp/milk-khata-data'
   : path.join(__dirname, '..', 'data');
 const DB_PATH = path.join(DATA_DIR, 'db.json');
+
+const REDIS_URL =
+  process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
+const REDIS_TOKEN =
+  process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
+const REDIS_KEY = 'milk_khata_db_v1';
+
+export function getStorageInfo() {
+  if (REDIS_URL && REDIS_TOKEN) {
+    return { mode: 'upstash-redis', persistent: true };
+  }
+  if (process.env.VERCEL) {
+    return { mode: 'vercel-tmp', persistent: false };
+  }
+  return { mode: 'local-disk', persistent: true };
+}
 
 export function round2(n) {
   return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
@@ -220,7 +238,23 @@ function createSeedData() {
   return { settings, customers, entries, payments };
 }
 
-function ensureDb() {
+async function redisCommand(pathSuffix, method = 'GET', body = undefined) {
+  const base = REDIS_URL.replace(/\/+$/, '');
+  const res = await fetch(`${base}${pathSuffix}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${REDIS_TOKEN}`,
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(body !== undefined ? { body } : {}),
+  });
+  if (!res.ok) {
+    throw new Error(`Redis REST error ${res.status}`);
+  }
+  return res.json();
+}
+
+function ensureLocalDb() {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
@@ -230,13 +264,28 @@ function ensureDb() {
   }
 }
 
-export function readDb() {
-  ensureDb();
+export async function readDb() {
+  if (REDIS_URL && REDIS_TOKEN) {
+    const data = await redisCommand(`/get/${REDIS_KEY}`, 'GET');
+    if (data?.result) {
+      return JSON.parse(data.result);
+    }
+    const seed = createSeedData();
+    await writeDb(seed);
+    return seed;
+  }
+
+  ensureLocalDb();
   const raw = fs.readFileSync(DB_PATH, 'utf-8');
   return JSON.parse(raw);
 }
 
-export function writeDb(db) {
+export async function writeDb(db) {
+  if (REDIS_URL && REDIS_TOKEN) {
+    await redisCommand(`/set/${REDIS_KEY}`, 'POST', JSON.stringify(db));
+    return;
+  }
+
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
@@ -245,21 +294,21 @@ export function writeDb(db) {
   fs.renameSync(tmpPath, DB_PATH);
 }
 
-export function resetToDemo() {
+export async function resetToDemo() {
   const seed = createSeedData();
-  writeDb(seed);
+  await writeDb(seed);
   return seed;
 }
 
-export function clearAllEntriesAndCustomers() {
-  const current = readDb();
+export async function clearAllEntriesAndCustomers() {
+  const current = await readDb();
   const clean = {
     settings: current.settings,
     customers: [],
     entries: {},
     payments: [],
   };
-  writeDb(clean);
+  await writeDb(clean);
   return clean;
 }
 
