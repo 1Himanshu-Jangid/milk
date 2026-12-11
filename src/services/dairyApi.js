@@ -39,11 +39,33 @@ function paymentsCol(uid) {
   return collection(db, 'users', uid, 'payments');
 }
 
+function normalizeCustomRates(customRates) {
+  const out = {};
+  if (!customRates || typeof customRates !== 'object') return out;
+  for (const key of ['cow', 'buffalo', 'ghee']) {
+    const raw = customRates[key];
+    if (raw !== '' && raw !== null && raw !== undefined) {
+      const num = Number(raw);
+      if (Number.isFinite(num) && num >= 0) {
+        out[key] = num;
+      }
+    }
+  }
+  return out;
+}
+
 export function getEffectiveRates(customer, settings) {
+  const cr = customer?.customRates || {};
   return {
-    cow: Number(customer?.customRates?.cow ?? settings.rates.cow),
-    buffalo: Number(customer?.customRates?.buffalo ?? settings.rates.buffalo),
-    ghee: Number(customer?.customRates?.ghee ?? settings.rates.ghee),
+    cow: cr.cow !== undefined && cr.cow !== null && cr.cow !== '' ? Number(cr.cow) : Number(settings.rates.cow),
+    buffalo:
+      cr.buffalo !== undefined && cr.buffalo !== null && cr.buffalo !== ''
+        ? Number(cr.buffalo)
+        : Number(settings.rates.buffalo),
+    ghee:
+      cr.ghee !== undefined && cr.ghee !== null && cr.ghee !== ''
+        ? Number(cr.ghee)
+        : Number(settings.rates.ghee),
   };
 }
 
@@ -233,7 +255,7 @@ export async function loadCustomerMonthFromCloud(user, customerId, monthStr) {
   );
 }
 
-export async function addCustomerToCloud(uid, { name, phone, primaryProduct }) {
+export async function addCustomerToCloud(uid, { name, phone, primaryProduct, customRates }) {
   const id = `c${Date.now()}`;
   const customer = {
     id,
@@ -242,14 +264,14 @@ export async function addCustomerToCloud(uid, { name, phone, primaryProduct }) {
     primaryProduct: ['cow', 'buffalo', 'ghee'].includes(primaryProduct)
       ? primaryProduct
       : 'cow',
-    customRates: {},
+    customRates: normalizeCustomRates(customRates),
     createdAt: new Date().toISOString(),
   };
   await setDoc(doc(db, 'users', uid, 'customers', id), customer);
   return customer;
 }
 
-export async function updateCustomerInCloud(uid, id, { name, phone, primaryProduct }) {
+export async function updateCustomerInCloud(uid, id, { name, phone, primaryProduct, customRates }) {
   const ref = doc(db, 'users', uid, 'customers', id);
   const snap = await getDoc(ref);
   if (!snap.exists()) throw new Error('Customer not found');
@@ -261,9 +283,10 @@ export async function updateCustomerInCloud(uid, id, { name, phone, primaryProdu
     primaryProduct: ['cow', 'buffalo', 'ghee'].includes(primaryProduct)
       ? primaryProduct
       : existing.primaryProduct,
+    customRates: customRates !== undefined ? normalizeCustomRates(customRates) : (existing.customRates || {}),
     updatedAt: new Date().toISOString(),
   };
-  await setDoc(ref, updated, { merge: true });
+  await setDoc(ref, updated);
   return { id, ...updated };
 }
 

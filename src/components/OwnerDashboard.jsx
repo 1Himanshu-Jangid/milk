@@ -14,6 +14,7 @@ import {
   Plus,
   Search,
   Settings,
+  Smartphone,
   Trash2,
   UserPlus,
   Users,
@@ -62,7 +63,15 @@ export default function OwnerDashboard({ user, onSignOut }) {
   const [paymentModal, setPaymentModal] = useState({ open: false, summary: null });
 
   // Form states
-  const [custForm, setCustForm] = useState({ name: '', phone: '', primaryProduct: 'cow' });
+  const [custForm, setCustForm] = useState({
+    name: '',
+    phone: '',
+    primaryProduct: 'cow',
+    cowRate: '',
+    buffaloRate: '',
+    gheeRate: '',
+  });
+  const [installPrompt, setInstallPrompt] = useState(null);
   const [payForm, setPayForm] = useState({ amount: '', method: 'Cash', note: '' });
   const [settingsForm, setSettingsForm] = useState({
     dairyName: '',
@@ -103,6 +112,22 @@ export default function OwnerDashboard({ user, onSignOut }) {
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
+
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+  }, []);
+
+  async function handleInstallApp() {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+  }
 
   function handleDateChange(newDate) {
     setDate(newDate);
@@ -173,15 +198,26 @@ export default function OwnerDashboard({ user, onSignOut }) {
   }, [customers]);
 
   function openAddCustomer() {
-    setCustForm({ name: '', phone: '', primaryProduct: 'cow' });
+    setCustForm({
+      name: '',
+      phone: '',
+      primaryProduct: 'cow',
+      cowRate: '',
+      buffaloRate: '',
+      gheeRate: '',
+    });
     setCustomerModal({ open: true, editing: null });
   }
 
   function openEditCustomer(cust) {
+    const cr = cust.customRates || {};
     setCustForm({
       name: cust.name,
       phone: cust.phone,
       primaryProduct: cust.primaryProduct,
+      cowRate: cr.cow !== undefined ? String(cr.cow) : '',
+      buffaloRate: cr.buffalo !== undefined ? String(cr.buffalo) : '',
+      gheeRate: cr.ghee !== undefined ? String(cr.ghee) : '',
     });
     setCustomerModal({ open: true, editing: cust });
   }
@@ -189,12 +225,22 @@ export default function OwnerDashboard({ user, onSignOut }) {
   async function saveCustomer(e) {
     e.preventDefault();
     if (!custForm.name.trim()) return;
+    const payload = {
+      name: custForm.name,
+      phone: custForm.phone,
+      primaryProduct: custForm.primaryProduct,
+      customRates: {
+        cow: custForm.cowRate,
+        buffalo: custForm.buffaloRate,
+        ghee: custForm.gheeRate,
+      },
+    };
     try {
       if (customerModal.editing) {
-        await updateCustomerInCloud(user.uid, customerModal.editing.id, custForm);
+        await updateCustomerInCloud(user.uid, customerModal.editing.id, payload);
         showToast('Customer updated');
       } else {
-        await addCustomerToCloud(user.uid, custForm);
+        await addCustomerToCloud(user.uid, payload);
         showToast('Customer added');
       }
       setCustomerModal({ open: false, editing: null });
@@ -297,6 +343,16 @@ export default function OwnerDashboard({ user, onSignOut }) {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={handleInstallApp}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+              >
+                <Smartphone className="w-4 h-4" />
+                <span className="hidden sm:inline">Install App</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={openAddCustomer}
@@ -484,6 +540,12 @@ export default function OwnerDashboard({ user, onSignOut }) {
                         >
                           {s.customer.primaryProduct}
                         </span>
+                        {s.customer.customRates &&
+                          Object.keys(s.customer.customRates).length > 0 && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">
+                              Special Rate
+                            </span>
+                          )}
                       </div>
 
                       {hasEntry ? (
@@ -742,20 +804,33 @@ export default function OwnerDashboard({ user, onSignOut }) {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {filteredCustomers.map(({ customer: c }) => (
+              {filteredCustomers.map(({ customer: c, rates }) => {
+                const cr = c.customRates || {};
+                const hasSpecial = Object.keys(cr).length > 0;
+                return (
                 <div
                   key={c.id}
                   className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between gap-3 card-interactive animate-card"
                 >
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-bold text-slate-900">{c.name}</h3>
                       <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
                         {c.primaryProduct}
                       </span>
+                      {hasSpecial && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">
+                          Special Rate
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-slate-500 mt-0.5">
                       {c.phone || 'No phone number'}
+                      {hasSpecial && (
+                        <span className="text-teal-700 font-semibold">
+                          {' '}• Cow ₹{rates.cow}/L • Buf ₹{rates.buffalo}/L • Ghee ₹{rates.ghee}/kg
+                        </span>
+                      )}
                     </p>
                   </div>
 
@@ -778,7 +853,8 @@ export default function OwnerDashboard({ user, onSignOut }) {
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -917,7 +993,7 @@ export default function OwnerDashboard({ user, onSignOut }) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-backdrop">
           <form
             onSubmit={saveCustomer}
-            className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl animate-modal"
+            className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl animate-modal max-h-[92vh] overflow-y-auto"
           >
             <h3 className="text-lg font-bold text-slate-900">
               {customerModal.editing ? 'Edit Customer' : 'Add Customer'}
@@ -959,6 +1035,58 @@ export default function OwnerDashboard({ user, onSignOut }) {
                   <option value="buffalo">Buffalo Milk</option>
                   <option value="ghee">Ghee</option>
                 </select>
+              </div>
+              <div className="pt-2 border-t border-slate-100 space-y-2">
+                <p className="text-xs font-semibold text-slate-700">
+                  Special Rates for This Customer <span className="font-normal text-slate-400">(optional)</span>
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-emerald-700 mb-1">
+                      Cow (₹/L)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder={`₹${dashboard?.settings?.rates?.cow ?? 65}`}
+                      value={custForm.cowRate}
+                      onChange={(e) => setCustForm({ ...custForm, cowRate: e.target.value })}
+                      className="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-indigo-700 mb-1">
+                      Buffalo (₹/L)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder={`₹${dashboard?.settings?.rates?.buffalo ?? 75}`}
+                      value={custForm.buffaloRate}
+                      onChange={(e) => setCustForm({ ...custForm, buffaloRate: e.target.value })}
+                      className="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-amber-700 mb-1">
+                      Ghee (₹/kg)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder={`₹${dashboard?.settings?.rates?.ghee ?? 900}`}
+                      value={custForm.gheeRate}
+                      onChange={(e) => setCustForm({ ...custForm, gheeRate: e.target.value })}
+                      className="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm font-semibold"
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Leave blank to use your default rates.
+                </p>
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-2">
