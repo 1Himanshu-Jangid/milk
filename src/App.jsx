@@ -10,6 +10,8 @@ import { Cloud, Milk, ShieldCheck } from 'lucide-react';
 import { auth, createGoogleProvider, isFirebaseConfigured } from './firebase';
 import OwnerDashboard from './components/OwnerDashboard';
 
+const REDIRECT_FLAG = 'milk_auth_redirect_pending';
+
 function formatAuthError(err) {
   const code = err?.code || '';
   if (code === 'auth/cancelled-popup-request') {
@@ -23,6 +25,9 @@ function formatAuthError(err) {
   }
   if (code === 'auth/account-exists-with-different-credential') {
     return 'This email is linked with a different sign-in method in Firebase.';
+  }
+  if (code === 'auth/web-storage-unsupported') {
+    return 'Browser storage/cookies are blocked. Please enable cookies in Chrome for this site.';
   }
   return err?.message || 'Google sign-in failed. Please try again.';
 }
@@ -44,23 +49,38 @@ export default function App() {
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) return;
     let active = true;
-    let unsub = () => {};
+
+    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+      if (!active) return;
+      if (firebaseUser) {
+        sessionStorage.removeItem(REDIRECT_FLAG);
+      }
+      setUser(firebaseUser);
+      setCheckingAuth(false);
+      setSigningIn(false);
+    });
 
     (async () => {
+      const hadPendingRedirect = sessionStorage.getItem(REDIRECT_FLAG) === '1';
       try {
-        await getRedirectResult(auth);
+        const result = await getRedirectResult(auth);
+        if (!active) return;
+        if (result?.user) {
+          sessionStorage.removeItem(REDIRECT_FLAG);
+        } else if (hadPendingRedirect && !auth.currentUser) {
+          sessionStorage.removeItem(REDIRECT_FLAG);
+          setAuthError(
+            'Chrome blocked cross-site sign-in storage during redirect. Please allow Pop-ups and Third-party cookies for this site in Chrome settings, then tap Continue with Google.'
+          );
+        }
       } catch (err) {
+        sessionStorage.removeItem(REDIRECT_FLAG);
         if (active && err?.code !== 'auth/popup-closed-by-user') {
           setAuthError(formatAuthError(err));
         }
+      } finally {
+        if (active) setCheckingAuth(false);
       }
-
-      if (!active) return;
-      unsub = onAuthStateChanged(auth, (firebaseUser) => {
-        setUser(firebaseUser);
-        setCheckingAuth(false);
-        setSigningIn(false);
-      });
     })();
 
     return () => {
@@ -69,20 +89,25 @@ export default function App() {
     };
   }, []);
 
+  async function startRedirectLogin() {
+    sessionStorage.setItem(REDIRECT_FLAG, '1');
+    await signInWithRedirect(auth, createGoogleProvider());
+  }
+
   async function handleGoogleSignIn() {
     if (!auth || signingIn) return;
     setSigningIn(true);
     setAuthError('');
-    const provider = createGoogleProvider();
     try {
-      await signInWithPopup(auth, provider);
+      await signInWithPopup(auth, createGoogleProvider());
       setSigningIn(false);
     } catch (err) {
       if (shouldFallbackToRedirect(err)) {
         try {
-          await signInWithRedirect(auth, createGoogleProvider());
+          await startRedirectLogin();
           return;
         } catch (redirErr) {
+          sessionStorage.removeItem(REDIRECT_FLAG);
           setAuthError(formatAuthError(redirErr));
           setSigningIn(false);
           return;
@@ -103,9 +128,10 @@ export default function App() {
     } catch (err) {
       if (shouldFallbackToRedirect(err)) {
         try {
-          await signInWithRedirect(auth, createGoogleProvider());
+          await startRedirectLogin();
           return;
         } catch (redirErr) {
+          sessionStorage.removeItem(REDIRECT_FLAG);
           setAuthError(formatAuthError(redirErr));
           return;
         }
@@ -119,6 +145,7 @@ export default function App() {
 
   async function handleSignOut() {
     if (!auth) return;
+    sessionStorage.removeItem(REDIRECT_FLAG);
     setAuthError('');
     await signOut(auth);
   }
