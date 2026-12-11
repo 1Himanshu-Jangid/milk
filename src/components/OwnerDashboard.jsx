@@ -5,19 +5,16 @@ import {
   ChevronRight,
   Cloud,
   Copy,
-  Download,
   Edit3,
   Eye,
   IndianRupee,
   LogOut,
-  Mail,
   MessageCircle,
   Milk,
   Plus,
   Search,
   Settings,
   Trash2,
-  Upload,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -25,8 +22,6 @@ import {
   addCustomerToCloud,
   addPaymentToCloud,
   deleteCustomerFromCloud,
-  exportAllCloudData,
-  importAllCloudData,
   loadDashboardFromCloud,
   saveSettingsToCloud,
   updateCustomerInCloud,
@@ -72,12 +67,10 @@ export default function OwnerDashboard({ user, onSignOut }) {
   const [settingsForm, setSettingsForm] = useState({
     dairyName: '',
     upiId: '',
-    backupEmail: '',
     cow: 65,
     buffalo: 75,
     ghee: 900,
   });
-  const [sendingEmail, setSendingEmail] = useState(false);
 
   function showToast(msg) {
     setToast(msg);
@@ -95,7 +88,6 @@ export default function OwnerDashboard({ user, onSignOut }) {
         setSettingsForm({
           dairyName: json.settings.dairyName || '',
           upiId: json.settings.upiId || '',
-          backupEmail: json.settings.backupEmail || user.email || '',
           cow: json.settings.rates?.cow ?? 65,
           buffalo: json.settings.rates?.buffalo ?? 75,
           ghee: json.settings.rates?.ghee ?? 900,
@@ -249,7 +241,6 @@ export default function OwnerDashboard({ user, onSignOut }) {
       await saveSettingsToCloud(user.uid, {
         dairyName: settingsForm.dairyName,
         upiId: settingsForm.upiId,
-        backupEmail: settingsForm.backupEmail,
         rates: {
           cow: Number(settingsForm.cow),
           buffalo: Number(settingsForm.buffalo),
@@ -260,82 +251,6 @@ export default function OwnerDashboard({ user, onSignOut }) {
       loadDashboard();
     } catch (err) {
       showToast(err?.message || 'Error saving settings');
-    }
-  }
-
-  async function sendBackupToGmail() {
-    const email = (settingsForm.backupEmail || user.email || '').trim();
-    if (!email) {
-      showToast('Please enter your Gmail address in Settings');
-      return;
-    }
-
-    setSendingEmail(true);
-    try {
-      const lines = [
-        `${dashboard?.settings?.dairyName || 'My Milk Business'} - Monthly Summary (${month})`,
-        `Google Account: ${user.email}`,
-        `Customers: ${customers.length}`,
-        '',
-      ];
-      for (const s of customers) {
-        lines.push(
-          `- ${s.customer.name}: Cow ${s.cowLiters}L | Buf ${s.buffaloLiters}L | Ghee ${s.gheeGrams}g | Bill ₹${s.totalBill} | Due ₹${s.balanceDue}`
-        );
-      }
-      lines.push('');
-      lines.push(
-        `Grand Total: ${formatRupees(monthlyTotals.totalBill)} | Total Due: ${formatRupees(
-          monthlyTotals.balanceDue
-        )}`
-      );
-
-      const subject = encodeURIComponent(
-        `${dashboard?.settings?.dairyName || 'Milk Business'} Summary (${month})`
-      );
-      const body = encodeURIComponent(lines.join('\n'));
-      window.open(
-        `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
-          email
-        )}&su=${subject}&body=${body}`,
-        '_blank'
-      );
-      showToast('Opened Gmail with your summary');
-    } finally {
-      setSendingEmail(false);
-    }
-  }
-
-  async function downloadJsonBackup() {
-    try {
-      const data = await exportAllCloudData(user);
-      const blob = new Blob([JSON.stringify(data, null, 2)], {
-        type: 'application/json',
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `milk-backup-${getTodayStr()}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('Downloaded backup file');
-    } catch {
-      showToast('Could not export backup');
-    }
-  }
-
-  async function handleRestoreFile(e) {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text);
-      const result = await importAllCloudData(user.uid, parsed);
-      showToast(`Restored ${result.customerCount} customers & ${result.entryCount} entries`);
-      loadDashboard();
-    } catch {
-      showToast('Could not read backup file');
     }
   }
 
@@ -656,26 +571,15 @@ export default function OwnerDashboard({ user, onSignOut }) {
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 flex-1 justify-end">
-                <div className="relative flex-1 min-w-[180px] max-w-xs">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    placeholder="Search customer..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-sm"
-                  />
-                </div>
-                <button
-                  type="button"
-                  disabled={sendingEmail}
-                  onClick={sendBackupToGmail}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0 disabled:opacity-50"
-                >
-                  <Mail className="w-3.5 h-3.5" />
-                  {sendingEmail ? 'Opening...' : 'Save to Gmail'}
-                </button>
+              <div className="relative flex-1 min-w-[200px] max-w-xs">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search customer..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-sm"
+                />
               </div>
             </div>
 
@@ -911,18 +815,6 @@ export default function OwnerDashboard({ user, onSignOut }) {
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Backup Gmail Address
-                  </label>
-                  <input
-                    type="email"
-                    placeholder="e.g. yourname@gmail.com"
-                    value={settingsForm.backupEmail}
-                    onChange={(e) => setSettingsForm({ ...settingsForm, backupEmail: e.target.value })}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3 pt-2 border-t border-slate-100">
@@ -971,7 +863,7 @@ export default function OwnerDashboard({ user, onSignOut }) {
 
             <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-slate-900">Gmail Cloud Save & Backup</h3>
+                <h3 className="text-sm font-bold text-slate-900">Cloud Save Status</h3>
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
                   <Cloud className="w-3 h-3" /> Firestore Synced
                 </span>
@@ -980,40 +872,8 @@ export default function OwnerDashboard({ user, onSignOut }) {
               <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900 space-y-1">
                 <p className="font-bold">Signed in as {user.email}</p>
                 <p>
-                  All customers, daily milk/ghee entries, and payments auto-save to Google Cloud Firestore under your Gmail account. If you switch phones or come back next year, signing in with this Gmail restores everything automatically.
+                  All customers, daily milk/ghee entries, and payments auto-save to Google Cloud Firestore under your Gmail account.
                 </p>
-              </div>
-
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={sendingEmail}
-                  onClick={sendBackupToGmail}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"
-                >
-                  <Mail className="w-3.5 h-3.5" />
-                  {sendingEmail ? 'Opening...' : 'Send Summary to Gmail'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={downloadJsonBackup}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Download Backup (.json)
-                </button>
-
-                <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer">
-                  <Upload className="w-3.5 h-3.5" />
-                  Restore Backup (.json)
-                  <input
-                    type="file"
-                    accept="application/json,.json"
-                    onChange={handleRestoreFile}
-                    className="hidden"
-                  />
-                </label>
               </div>
             </div>
           </div>
