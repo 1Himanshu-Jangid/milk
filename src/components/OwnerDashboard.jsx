@@ -197,27 +197,37 @@ export default function OwnerDashboard({ user, onSignOut }) {
     };
   }, [customers]);
 
+  function getDefaultRates() {
+    return {
+      cow: Number(dashboard?.settings?.rates?.cow ?? 65),
+      buffalo: Number(dashboard?.settings?.rates?.buffalo ?? 75),
+      ghee: Number(dashboard?.settings?.rates?.ghee ?? 900),
+    };
+  }
+
   function openAddCustomer() {
+    const def = getDefaultRates();
     setCustForm({
       name: '',
       phone: '',
       primaryProduct: 'cow',
-      cowRate: '',
-      buffaloRate: '',
-      gheeRate: '',
+      cowRate: String(def.cow),
+      buffaloRate: String(def.buffalo),
+      gheeRate: String(def.ghee),
     });
     setCustomerModal({ open: true, editing: null });
   }
 
   function openEditCustomer(cust) {
+    const def = getDefaultRates();
     const cr = cust.customRates || {};
     setCustForm({
       name: cust.name,
       phone: cust.phone,
       primaryProduct: cust.primaryProduct,
-      cowRate: cr.cow !== undefined ? String(cr.cow) : '',
-      buffaloRate: cr.buffalo !== undefined ? String(cr.buffalo) : '',
-      gheeRate: cr.ghee !== undefined ? String(cr.ghee) : '',
+      cowRate: String(cr.cow !== undefined ? cr.cow : def.cow),
+      buffaloRate: String(cr.buffalo !== undefined ? cr.buffalo : def.buffalo),
+      gheeRate: String(cr.ghee !== undefined ? cr.ghee : def.ghee),
     });
     setCustomerModal({ open: true, editing: cust });
   }
@@ -225,15 +235,22 @@ export default function OwnerDashboard({ user, onSignOut }) {
   async function saveCustomer(e) {
     e.preventDefault();
     if (!custForm.name.trim()) return;
+    const def = getDefaultRates();
+    const customRates = {};
+    if (custForm.cowRate !== '' && Number(custForm.cowRate) !== def.cow) {
+      customRates.cow = custForm.cowRate;
+    }
+    if (custForm.buffaloRate !== '' && Number(custForm.buffaloRate) !== def.buffalo) {
+      customRates.buffalo = custForm.buffaloRate;
+    }
+    if (custForm.gheeRate !== '' && Number(custForm.gheeRate) !== def.ghee) {
+      customRates.ghee = custForm.gheeRate;
+    }
     const payload = {
       name: custForm.name,
       phone: custForm.phone,
       primaryProduct: custForm.primaryProduct,
-      customRates: {
-        cow: custForm.cowRate,
-        buffalo: custForm.buffaloRate,
-        ghee: custForm.gheeRate,
-      },
+      customRates,
     };
     try {
       if (customerModal.editing) {
@@ -1085,7 +1102,7 @@ export default function OwnerDashboard({ user, onSignOut }) {
                   </div>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  Leave blank to use your default rates.
+                  Default rates are pre-filled. Change only what differs for this customer.
                 </p>
               </div>
             </div>
