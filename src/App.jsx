@@ -12,11 +12,8 @@ import OwnerDashboard from './components/OwnerDashboard';
 
 function formatAuthError(err) {
   const code = err?.code || '';
-  if (code === 'auth/popup-blocked') {
-    return 'Popup was blocked by your browser. Allow popups for this site and try again, or use Redirect Sign-In below.';
-  }
   if (code === 'auth/cancelled-popup-request') {
-    return 'Previous sign-in popup was cancelled. Please tap Continue with Google once.';
+    return 'Previous sign-in was cancelled. Please tap Continue with Google once.';
   }
   if (code === 'auth/unauthorized-domain') {
     return `Domain "${window.location.hostname}" is not authorized in Firebase Authentication Settings.`;
@@ -30,12 +27,19 @@ function formatAuthError(err) {
   return err?.message || 'Google sign-in failed. Please try again.';
 }
 
+function shouldFallbackToRedirect(err) {
+  const code = err?.code || '';
+  return (
+    code === 'auth/popup-blocked' ||
+    code === 'auth/operation-not-supported-in-this-environment'
+  );
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(isFirebaseConfigured);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState('');
-  const [showRedirectOption, setShowRedirectOption] = useState(false);
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) return;
@@ -69,35 +73,24 @@ export default function App() {
     if (!auth || signingIn) return;
     setSigningIn(true);
     setAuthError('');
-    setShowRedirectOption(false);
+    const provider = createGoogleProvider();
     try {
-      await signInWithPopup(auth, createGoogleProvider());
+      await signInWithPopup(auth, provider);
+      setSigningIn(false);
     } catch (err) {
-      if (err?.code === 'auth/popup-closed-by-user') {
-        setAuthError('');
-      } else {
-        setAuthError(formatAuthError(err));
-        if (
-          err?.code === 'auth/popup-blocked' ||
-          err?.code === 'auth/operation-not-supported-in-this-environment' ||
-          err?.code === 'auth/internal-error'
-        ) {
-          setShowRedirectOption(true);
+      if (shouldFallbackToRedirect(err)) {
+        try {
+          await signInWithRedirect(auth, createGoogleProvider());
+          return;
+        } catch (redirErr) {
+          setAuthError(formatAuthError(redirErr));
+          setSigningIn(false);
+          return;
         }
       }
-    } finally {
-      setSigningIn(false);
-    }
-  }
-
-  async function handleRedirectSignIn() {
-    if (!auth || signingIn) return;
-    setSigningIn(true);
-    setAuthError('');
-    try {
-      await signInWithRedirect(auth, createGoogleProvider());
-    } catch (err) {
-      setAuthError(formatAuthError(err));
+      if (err?.code !== 'auth/popup-closed-by-user') {
+        setAuthError(formatAuthError(err));
+      }
       setSigningIn(false);
     }
   }
@@ -108,6 +101,15 @@ export default function App() {
     try {
       await signInWithPopup(auth, createGoogleProvider());
     } catch (err) {
+      if (shouldFallbackToRedirect(err)) {
+        try {
+          await signInWithRedirect(auth, createGoogleProvider());
+          return;
+        } catch (redirErr) {
+          setAuthError(formatAuthError(redirErr));
+          return;
+        }
+      }
       if (err?.code !== 'auth/popup-closed-by-user') {
         await signOut(auth);
         setAuthError(formatAuthError(err));
@@ -118,7 +120,6 @@ export default function App() {
   async function handleSignOut() {
     if (!auth) return;
     setAuthError('');
-    setShowRedirectOption(false);
     await signOut(auth);
   }
 
@@ -223,18 +224,8 @@ export default function App() {
         </div>
 
         {authError && (
-          <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2.5 font-medium space-y-2 text-left">
-            <p>{authError}</p>
-            {showRedirectOption && (
-              <button
-                type="button"
-                disabled={signingIn}
-                onClick={handleRedirectSignIn}
-                className="underline font-bold text-rose-800 hover:text-rose-950"
-              >
-                Try Redirect Sign-In instead →
-              </button>
-            )}
+          <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2.5 font-medium text-left">
+            {authError}
           </div>
         )}
 
@@ -250,11 +241,11 @@ export default function App() {
               d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.8 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.2-1.6H12z"
             />
           </svg>
-          {signingIn ? 'Signing in...' : 'Continue with Google'}
+          {signingIn ? 'Opening Google...' : 'Continue with Google'}
         </button>
 
         <p className="text-[11px] text-slate-400">
-          You can pick any Gmail account in the Google popup to open or switch registers.
+          You can pick any Gmail account in the Google screen to open or switch registers.
         </p>
       </div>
     </div>
