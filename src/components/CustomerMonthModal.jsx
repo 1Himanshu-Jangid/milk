@@ -7,6 +7,7 @@ import {
   MessageCircle,
   X,
 } from 'lucide-react';
+import { loadCustomerMonthFromCloud } from '../services/dairyApi';
 import CalendarGrid from './CalendarGrid';
 import EntryEditorModal from './EntryEditorModal';
 import {
@@ -22,6 +23,7 @@ import {
 export default function CustomerMonthModal({
   isOpen,
   onClose,
+  user,
   customerId,
   initialMonth,
   dairyName,
@@ -31,7 +33,7 @@ export default function CustomerMonthModal({
   const [month, setMonth] = useState(initialMonth);
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [viewMode, setViewMode] = useState('list'); // 'list' | 'calendar'
+  const [viewMode, setViewMode] = useState('list');
   const [onlyBought, setOnlyBought] = useState(false);
   const [editor, setEditor] = useState({ open: false, date: '', entry: null });
 
@@ -40,17 +42,15 @@ export default function CustomerMonthModal({
   }, [isOpen, initialMonth]);
 
   const loadMonth = useCallback(async () => {
-    if (!isOpen || !customerId) return;
+    if (!isOpen || !customerId || !user) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/owner/customers/${customerId}/month?month=${month}`);
-      if (res.ok) {
-        setSummary(await res.json());
-      }
+      const data = await loadCustomerMonthFromCloud(user, customerId, month);
+      setSummary(data);
     } finally {
       setLoading(false);
     }
-  }, [isOpen, customerId, month]);
+  }, [isOpen, user, customerId, month]);
 
   useEffect(() => {
     loadMonth();
@@ -179,7 +179,6 @@ export default function CustomerMonthModal({
             </div>
           )}
 
-          {/* View Mode & Filter Controls */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex rounded-xl bg-white border border-slate-200 p-1 text-xs font-bold">
               <button
@@ -312,6 +311,7 @@ export default function CustomerMonthModal({
       <EntryEditorModal
         isOpen={editor.open}
         onClose={() => setEditor({ open: false, date: '', entry: null })}
+        userId={user?.uid}
         date={editor.date}
         customer={summary?.customer}
         rates={summary?.rates}

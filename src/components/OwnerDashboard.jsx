@@ -3,11 +3,13 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Cloud,
   Copy,
   Download,
   Edit3,
   Eye,
   IndianRupee,
+  LogOut,
   Mail,
   MessageCircle,
   Milk,
@@ -19,6 +21,16 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import {
+  addCustomerToCloud,
+  addPaymentToCloud,
+  deleteCustomerFromCloud,
+  exportAllCloudData,
+  importAllCloudData,
+  loadDashboardFromCloud,
+  saveSettingsToCloud,
+  updateCustomerInCloud,
+} from '../services/dairyApi';
 import CustomerMonthModal from './CustomerMonthModal';
 import EntryEditorModal from './EntryEditorModal';
 import WhatsAppBillModal from './WhatsAppBillModal';
@@ -36,7 +48,7 @@ import {
   shiftMonthStr,
 } from '../utils/format';
 
-export default function OwnerDashboard() {
+export default function OwnerDashboard({ user, onSignOut }) {
   const [tab, setTab] = useState('daily'); // 'daily' | 'bills' | 'customers' | 'settings'
   const [month, setMonth] = useState(getCurrentMonthStr());
   const [date, setDate] = useState(getTodayStr());
@@ -44,6 +56,7 @@ export default function OwnerDashboard() {
   const [search, setSearch] = useState('');
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [toast, setToast] = useState('');
 
   // Modals
@@ -58,7 +71,6 @@ export default function OwnerDashboard() {
   const [payForm, setPayForm] = useState({ amount: '', method: 'Cash', note: '' });
   const [settingsForm, setSettingsForm] = useState({
     dairyName: '',
-    ownerPhone: '',
     upiId: '',
     backupEmail: '',
     cow: 65,
@@ -73,27 +85,28 @@ export default function OwnerDashboard() {
   }
 
   const loadDashboard = useCallback(async () => {
+    if (!user?.uid) return;
     setLoading(true);
+    setLoadError('');
     try {
-      const res = await fetch(`/api/owner/dashboard?month=${month}&date=${date}`);
-      const json = await res.json();
+      const json = await loadDashboardFromCloud(user, month, date);
       setDashboard(json);
       if (json.settings) {
-        setSettingsForm((prev) => ({
-          ...prev,
+        setSettingsForm({
           dairyName: json.settings.dairyName || '',
-          ownerPhone: json.settings.ownerPhone || '',
           upiId: json.settings.upiId || '',
-          backupEmail: json.settings.backupEmail || '',
+          backupEmail: json.settings.backupEmail || user.email || '',
           cow: json.settings.rates?.cow ?? 65,
           buffalo: json.settings.rates?.buffalo ?? 75,
           ghee: json.settings.rates?.ghee ?? 900,
-        }));
+        });
       }
+    } catch (err) {
+      setLoadError(err?.message || 'Could not load cloud data from Firestore');
     } finally {
       setLoading(false);
     }
-  }, [month, date]);
+  }, [user, month, date]);
 
   useEffect(() => {
     loadDashboard();
@@ -184,60 +197,57 @@ export default function OwnerDashboard() {
   async function saveCustomer(e) {
     e.preventDefault();
     if (!custForm.name.trim()) return;
-    if (customerModal.editing) {
-      await fetch(`/api/owner/customers/${customerModal.editing.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(custForm),
-      });
-      showToast('Customer updated');
-    } else {
-      await fetch('/api/owner/customers', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(custForm),
-      });
-      showToast('Customer added');
+    try {
+      if (customerModal.editing) {
+        await updateCustomerInCloud(user.uid, customerModal.editing.id, custForm);
+        showToast('Customer updated');
+      } else {
+        await addCustomerToCloud(user.uid, custForm);
+        showToast('Customer added');
+      }
+      setCustomerModal({ open: false, editing: null });
+      loadDashboard();
+    } catch (err) {
+      showToast(err?.message || 'Error saving customer');
     }
-    setCustomerModal({ open: false, editing: null });
-    loadDashboard();
   }
 
   async function deleteCustomer(cust) {
     if (!window.confirm(`Delete ${cust.name} and all their records?`)) return;
-    await fetch(`/api/owner/customers/${cust.id}`, { method: 'DELETE' });
-    showToast('Customer deleted');
-    loadDashboard();
+    try {
+      await deleteCustomerFromCloud(user.uid, cust.id);
+      showToast('Customer deleted');
+      loadDashboard();
+    } catch (err) {
+      showToast(err?.message || 'Error deleting customer');
+    }
   }
 
   async function submitPayment(e) {
     e.preventDefault();
     if (!paymentModal.summary) return;
-    await fetch('/api/payments', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    try {
+      await addPaymentToCloud(user.uid, {
         customerId: paymentModal.summary.customer.id,
         month,
         amount: Number(payForm.amount),
         method: payForm.method,
         date: getTodayStr(),
         note: payForm.note,
-      }),
-    });
-    setPaymentModal({ open: false, summary: null });
-    showToast('Payment saved');
-    loadDashboard();
+      });
+      setPaymentModal({ open: false, summary: null });
+      showToast('Payment saved');
+      loadDashboard();
+    } catch (err) {
+      showToast(err?.message || 'Error saving payment');
+    }
   }
 
   async function saveSettings(e) {
     e.preventDefault();
-    await fetch('/api/owner/settings', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    try {
+      await saveSettingsToCloud(user.uid, {
         dairyName: settingsForm.dairyName,
-        ownerPhone: settingsForm.ownerPhone,
         upiId: settingsForm.upiId,
         backupEmail: settingsForm.backupEmail,
         rates: {
@@ -245,45 +255,72 @@ export default function OwnerDashboard() {
           buffalo: Number(settingsForm.buffalo),
           ghee: Number(settingsForm.ghee),
         },
-      }),
-    });
-    showToast('Settings & rates saved');
-    loadDashboard();
+      });
+      showToast('Settings & rates saved');
+      loadDashboard();
+    } catch (err) {
+      showToast(err?.message || 'Error saving settings');
+    }
   }
 
   async function sendBackupToGmail() {
-    let email = settingsForm.backupEmail?.trim();
+    const email = (settingsForm.backupEmail || user.email || '').trim();
     if (!email) {
-      email = window.prompt('Enter your Gmail address to save this backup:') || '';
-      if (!email.trim()) return;
-      setSettingsForm((p) => ({ ...p, backupEmail: email.trim() }));
-      await fetch('/api/owner/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ backupEmail: email.trim() }),
-      });
+      showToast('Please enter your Gmail address in Settings');
+      return;
     }
 
     setSendingEmail(true);
     try {
-      const res = await fetch('/api/owner/email-backup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ month, toEmail: email.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showToast(data.error || 'Could not send Gmail backup');
-        return;
+      const lines = [
+        `${dashboard?.settings?.dairyName || 'My Milk Business'} - Monthly Summary (${month})`,
+        `Google Account: ${user.email}`,
+        `Customers: ${customers.length}`,
+        '',
+      ];
+      for (const s of customers) {
+        lines.push(
+          `- ${s.customer.name}: Cow ${s.cowLiters}L | Buf ${s.buffaloLiters}L | Ghee ${s.gheeGrams}g | Bill ₹${s.totalBill} | Due ₹${s.balanceDue}`
+        );
       }
-      if (data.sentViaSmtp) {
-        showToast(`Backup sent to ${data.toEmail}`);
-      } else if (data.gmailComposeUrl) {
-        window.open(data.gmailComposeUrl, '_blank');
-        showToast('Opened Gmail with your backup summary');
-      }
+      lines.push('');
+      lines.push(
+        `Grand Total: ${formatRupees(monthlyTotals.totalBill)} | Total Due: ${formatRupees(
+          monthlyTotals.balanceDue
+        )}`
+      );
+
+      const subject = encodeURIComponent(
+        `${dashboard?.settings?.dairyName || 'Milk Business'} Summary (${month})`
+      );
+      const body = encodeURIComponent(lines.join('\n'));
+      window.open(
+        `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+          email
+        )}&su=${subject}&body=${body}`,
+        '_blank'
+      );
+      showToast('Opened Gmail with your summary');
     } finally {
       setSendingEmail(false);
+    }
+  }
+
+  async function downloadJsonBackup() {
+    try {
+      const data = await exportAllCloudData(user);
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `milk-backup-${getTodayStr()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Downloaded backup file');
+    } catch {
+      showToast('Could not export backup');
     }
   }
 
@@ -294,17 +331,8 @@ export default function OwnerDashboard() {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      const res = await fetch('/api/owner/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(parsed),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showToast(data.error || 'Invalid backup file');
-        return;
-      }
-      showToast(`Restored ${data.customerCount} customers & ${data.entryCount} entries`);
+      const result = await importAllCloudData(user.uid, parsed);
+      showToast(`Restored ${result.customerCount} customers & ${result.entryCount} entries`);
       loadDashboard();
     } catch {
       showToast('Could not read backup file');
@@ -334,21 +362,26 @@ export default function OwnerDashboard() {
     <div className="min-h-screen bg-slate-50 pb-16">
       <header className="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-dairy-600 text-white">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-2 rounded-xl bg-dairy-600 text-white shrink-0">
               <Milk className="w-5 h-5" />
             </div>
-            <div>
-              <h1 className="text-base sm:text-lg font-bold">
-                {dashboard?.settings?.dairyName || 'My Milk Business'}
-              </h1>
-              <p className="text-[11px] text-slate-400">
-                Cow ₹{dashboard?.settings?.rates?.cow ?? 65}/L • Buffalo ₹{dashboard?.settings?.rates?.buffalo ?? 75}/L • Ghee ₹{dashboard?.settings?.rates?.ghee ?? 900}/kg
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="text-base sm:text-lg font-bold truncate">
+                  {dashboard?.settings?.dairyName || 'My Milk Business'}
+                </h1>
+                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
+                  <Cloud className="w-3 h-3" /> Cloud Saved
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 truncate">
+                {user.email} • Cow ₹{dashboard?.settings?.rates?.cow ?? 65}/L • Buffalo ₹{dashboard?.settings?.rates?.buffalo ?? 75}/L • Ghee ₹{dashboard?.settings?.rates?.ghee ?? 900}/kg
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={openAddCustomer}
@@ -358,10 +391,17 @@ export default function OwnerDashboard() {
               <span className="hidden sm:inline">Add Customer</span>
               <span className="sm:hidden">Add</span>
             </button>
+            <button
+              type="button"
+              onClick={onSignOut}
+              title={`Sign out (${user.email})`}
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
-        {/* 3 Clean Tabs */}
         <div className="max-w-5xl mx-auto px-4 flex gap-1 border-t border-slate-800 overflow-x-auto">
           {[
             { id: 'daily', label: 'Daily Entry', icon: Calendar },
@@ -397,8 +437,14 @@ export default function OwnerDashboard() {
       )}
 
       <main className="max-w-5xl mx-auto px-4 pt-5 space-y-5">
-        {/* Empty state when user has 0 customers */}
-        {!loading && customers.length === 0 && tab !== 'settings' && (
+        {loadError && (
+          <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
+            <p className="font-bold">Firestore Error</p>
+            <p className="text-xs mt-1">{loadError}</p>
+          </div>
+        )}
+
+        {!loading && !loadError && customers.length === 0 && tab !== 'settings' && (
           <div className="bg-white rounded-3xl border border-slate-200 p-8 text-center space-y-4 shadow-xs">
             <div className="w-12 h-12 rounded-2xl bg-dairy-100 text-dairy-700 flex items-center justify-center mx-auto">
               <Users className="w-6 h-6" />
@@ -406,7 +452,7 @@ export default function OwnerDashboard() {
             <div className="space-y-1">
               <h2 className="text-lg font-bold text-slate-900">Add your milk & ghee customers</h2>
               <p className="text-sm text-slate-500 max-w-md mx-auto">
-                Add your Cow Milk, Buffalo Milk, and Ghee customers here. Every day starts empty (₹0), and you enter only what each customer buys.
+                Signed in as <strong>{user.email}</strong>. Everything you add saves directly to your Google Cloud Firestore—even if you switch phones a year later.
               </p>
             </div>
             <button
@@ -547,9 +593,7 @@ export default function OwnerDashboard() {
                           </span>
                         </div>
                       ) : (
-                        <p className="text-xs text-slate-400">
-                          Empty (₹0)
-                        </p>
+                        <p className="text-xs text-slate-400">Empty (₹0)</p>
                       )}
                     </div>
 
@@ -558,7 +602,7 @@ export default function OwnerDashboard() {
                         type="button"
                         onClick={() => setMonthModal({ open: true, customerId: s.customer.id })}
                         className="px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                        title="View month calendar"
+                        title="View day-by-day month"
                       >
                         <Calendar className="w-3.5 h-3.5" />
                       </button>
@@ -630,7 +674,7 @@ export default function OwnerDashboard() {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0 disabled:opacity-50"
                 >
                   <Mail className="w-3.5 h-3.5" />
-                  {sendingEmail ? 'Sending...' : 'Save to Gmail'}
+                  {sendingEmail ? 'Opening...' : 'Save to Gmail'}
                 </button>
               </div>
             </div>
@@ -869,7 +913,7 @@ export default function OwnerDashboard() {
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Your Gmail Address (for backups & monthly summary)
+                    Backup Gmail Address
                   </label>
                   <input
                     type="email"
@@ -926,12 +970,21 @@ export default function OwnerDashboard() {
             </form>
 
             <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-              <h3 className="text-sm font-bold text-slate-900">Save & Backup to Gmail / Google</h3>
-              <p className="text-xs text-slate-600">
-                Save your customers and daily entries directly to your Gmail inbox or download a backup file to restore anytime.
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-900">Gmail Cloud Save & Backup</h3>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+                  <Cloud className="w-3 h-3" /> Firestore Synced
+                </span>
+              </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900 space-y-1">
+                <p className="font-bold">Signed in as {user.email}</p>
+                <p>
+                  All customers, daily milk/ghee entries, and payments auto-save to Google Cloud Firestore under your Gmail account. If you switch phones or come back next year, signing in with this Gmail restores everything automatically.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-1">
                 <button
                   type="button"
                   disabled={sendingEmail}
@@ -939,17 +992,17 @@ export default function OwnerDashboard() {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"
                 >
                   <Mail className="w-3.5 h-3.5" />
-                  {sendingEmail ? 'Sending...' : 'Send Backup to Gmail'}
+                  {sendingEmail ? 'Opening...' : 'Send Summary to Gmail'}
                 </button>
 
-                <a
-                  href="/api/owner/export"
-                  download
+                <button
+                  type="button"
+                  onClick={downloadJsonBackup}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Download Backup (.json)
-                </a>
+                </button>
 
                 <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
@@ -962,33 +1015,6 @@ export default function OwnerDashboard() {
                   />
                 </label>
               </div>
-
-              <div className="pt-2 border-t border-slate-100">
-                <p className="text-xs font-semibold text-slate-700 mb-1.5">Database Mode</p>
-                {dashboard?.storage?.mode === 'vercel-tmp' ? (
-                  <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1.5">
-                    <p className="font-bold">Temporary Cloud Storage (/tmp)</p>
-                    <p>
-                      To auto-save every entry permanently to your <strong>Google Account (Google Sheet)</strong> for free, set <code>GOOGLE_SCRIPT_URL</code> in Vercel Environment Variables (script is in <code>deploy/google-apps-script.js</code> on GitHub).
-                    </p>
-                    <p>
-                      To send automatic email backups with attached <code>.json</code> directly to Gmail, set <code>GMAIL_USER</code> and <code>GMAIL_APP_PASSWORD</code> in Vercel.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900">
-                    <p className="font-bold">
-                      Permanent Storage Active (
-                      {dashboard?.storage?.mode === 'google-sheets'
-                        ? 'Google Sheet (Your Gmail Account)'
-                        : dashboard?.storage?.mode === 'upstash-redis'
-                        ? 'Upstash Redis Cloud'
-                        : 'Local / VPS Disk'}
-                      )
-                    </p>
-                  </div>
-                )}
-              </div>
             </div>
           </div>
         )}
@@ -997,12 +1023,13 @@ export default function OwnerDashboard() {
       <EntryEditorModal
         isOpen={entryModal.open}
         onClose={() => setEntryModal({ open: false, customer: null, rates: null, entry: null })}
+        userId={user.uid}
         date={date}
         customer={entryModal.customer}
         rates={entryModal.rates}
         entry={entryModal.entry}
         onSaved={() => {
-          showToast('Saved');
+          showToast('Saved to cloud');
           loadDashboard();
         }}
       />
@@ -1010,6 +1037,7 @@ export default function OwnerDashboard() {
       <CustomerMonthModal
         isOpen={monthModal.open}
         onClose={() => setMonthModal({ open: false, customerId: null })}
+        user={user}
         customerId={monthModal.customerId}
         initialMonth={month}
         dairyName={dashboard?.settings?.dairyName}

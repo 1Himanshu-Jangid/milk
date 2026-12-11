@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Milk, Sparkles, Trash2, X } from 'lucide-react';
+import { saveEntryToCloud } from '../services/dairyApi';
 import { formatGrams, formatPrettyDate, formatRupees, round2 } from '../utils/format';
 
 const MILK_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3];
@@ -8,6 +9,7 @@ const GHEE_CHIPS = [250, 500, 1000];
 export default function EntryEditorModal({
   isOpen,
   onClose,
+  userId,
   date,
   customer,
   rates,
@@ -65,28 +67,18 @@ export default function EntryEditorModal({
     setSaving(true);
     setError('');
     try {
-      const res = await fetch('/api/entries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          customerId: customer.id,
-          date,
-          cowLiters: Number(cVal || 0),
-          buffaloLiters: Number(bVal || 0),
-          gheeGrams: Number(gVal || 0),
-          note,
-        }),
+      await saveEntryToCloud(userId, {
+        customerId: customer.id,
+        date,
+        cowLiters: Number(cVal || 0),
+        buffaloLiters: Number(bVal || 0),
+        gheeGrams: Number(gVal || 0),
+        note,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || 'Could not save entry');
-        setSaving(false);
-        return;
-      }
       onSaved?.();
       onClose();
-    } catch {
-      setError('Network error while saving');
+    } catch (err) {
+      setError(err?.message || 'Could not save entry to Firestore');
     } finally {
       setSaving(false);
     }

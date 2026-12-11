@@ -1,6 +1,179 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+} from 'firebase/auth';
+import { Cloud, Milk, ShieldCheck } from 'lucide-react';
+import { auth, googleProvider, isFirebaseConfigured } from './firebase';
 import OwnerDashboard from './components/OwnerDashboard';
 
 export default function App() {
-  return <OwnerDashboard />;
+  const [user, setUser] = useState(null);
+  const [checkingAuth, setCheckingAuth] = useState(isFirebaseConfigured);
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState('');
+
+  useEffect(() => {
+    if (!isFirebaseConfigured || !auth) return;
+
+    getRedirectResult(auth).catch((err) => {
+      if (err?.message) setAuthError(err.message);
+    });
+
+    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+      setUser(firebaseUser);
+      setCheckingAuth(false);
+    });
+    return () => unsub();
+  }, []);
+
+  async function handleGoogleSignIn() {
+    if (!auth || !googleProvider) return;
+    setSigningIn(true);
+    setAuthError('');
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      if (
+        err?.code === 'auth/popup-blocked' ||
+        err?.code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirErr) {
+          setAuthError(redirErr?.message || 'Google sign-in failed');
+        }
+      } else if (err?.code !== 'auth/popup-closed-by-user') {
+        setAuthError(err?.message || 'Google sign-in failed');
+      }
+    } finally {
+      setSigningIn(false);
+    }
+  }
+
+  async function handleSignOut() {
+    if (!auth) return;
+    await signOut(auth);
+  }
+
+  if (!isFirebaseConfigured) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="max-w-lg w-full bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-5">
+          <div className="flex items-center gap-3">
+            <div className="p-3 rounded-2xl bg-dairy-600 text-white">
+              <Cloud className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-xl font-extrabold text-slate-900">
+                Finish 1-Time Firebase Setup
+              </h1>
+              <p className="text-xs text-slate-500">
+                Connect your free Firebase project so your Milk Register saves under your Gmail forever.
+              </p>
+            </div>
+          </div>
+
+          <ol className="space-y-2.5 text-sm text-slate-700 list-decimal list-inside">
+            <li>
+              Go to{' '}
+              <a
+                href="https://console.firebase.google.com"
+                target="_blank"
+                rel="noreferrer"
+                className="text-dairy-700 font-semibold underline"
+              >
+                console.firebase.google.com
+              </a>{' '}
+              and create a free project (Spark plan).
+            </li>
+            <li>
+              Open <strong>Authentication → Sign-in method</strong> and enable <strong>Google</strong>. Also add your domain (<code>{window.location.hostname}</code>) under <strong>Authentication → Settings → Authorized domains</strong>.
+            </li>
+            <li>
+              Open <strong>Firestore Database → Create database</strong> (Production mode) and publish the rules from <code>deploy/firestore.rules</code>.
+            </li>
+            <li>
+              Register a <strong>Web App (&lt;/&gt;)</strong> in Project Settings, add these 6 keys in <strong>Vercel → Settings → Environment Variables</strong>, and click <strong>Redeploy</strong>:
+              <div className="mt-2 bg-slate-900 text-emerald-300 rounded-xl p-3 text-xs font-mono space-y-0.5 overflow-x-auto">
+                <div>VITE_FIREBASE_API_KEY</div>
+                <div>VITE_FIREBASE_AUTH_DOMAIN</div>
+                <div>VITE_FIREBASE_PROJECT_ID</div>
+                <div>VITE_FIREBASE_STORAGE_BUCKET</div>
+                <div>VITE_FIREBASE_MESSAGING_SENDER_ID</div>
+                <div>VITE_FIREBASE_APP_ID</div>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </div>
+    );
+  }
+
+  if (checkingAuth) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="text-center space-y-3">
+          <div className="w-10 h-10 border-4 border-dairy-600 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm font-semibold text-slate-600">Loading your Milk Register...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (user) {
+    return <OwnerDashboard user={user} onSignOut={handleSignOut} />;
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-dairy-50 via-white to-slate-50 flex items-center justify-center p-4">
+      <div className="max-w-sm w-full bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5 text-center">
+        <div className="w-14 h-14 rounded-2xl bg-dairy-600 text-white flex items-center justify-center mx-auto shadow-sm">
+          <Milk className="w-7 h-7" />
+        </div>
+
+        <div className="space-y-1.5">
+          <h1 className="text-2xl font-extrabold text-slate-900">My Milk Business</h1>
+          <p className="text-xs text-slate-500">
+            Daily Cow Milk, Buffalo Milk & Ghee Register
+          </p>
+        </div>
+
+        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 text-left text-xs text-emerald-900 space-y-1">
+          <div className="flex items-center gap-1.5 font-bold">
+            <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+            Saved Under Your Gmail Forever
+          </div>
+          <p className="text-emerald-800">
+            Sign in with Google once. Your customers and daily entries stay synced in Google Cloud—resume anytime on any phone, even a year later.
+          </p>
+        </div>
+
+        {authError && (
+          <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 font-medium">
+            {authError}
+          </p>
+        )}
+
+        <button
+          type="button"
+          disabled={signingIn}
+          onClick={handleGoogleSignIn}
+          className="w-full inline-flex items-center justify-center gap-2.5 py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-sm transition disabled:opacity-50"
+        >
+          <svg className="w-4 h-4" viewBox="0 0 24 24">
+            <path
+              fill="#EA4335"
+              d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.8 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.2-1.6H12z"
+            />
+          </svg>
+          {signingIn ? 'Signing in...' : 'Continue with Google'}
+        </button>
+      </div>
+    </div>
+  );
 }
