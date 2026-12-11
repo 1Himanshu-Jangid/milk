@@ -431,7 +431,7 @@ export default function OwnerDashboard({ user, onSignOut }) {
       </header>
 
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-semibold">
+        <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-semibold animate-toast">
           {toast}
         </div>
       )}
@@ -445,7 +445,7 @@ export default function OwnerDashboard({ user, onSignOut }) {
         )}
 
         {!loading && !loadError && customers.length === 0 && tab !== 'settings' && (
-          <div className="bg-white rounded-3xl border border-slate-200 p-8 text-center space-y-4 shadow-xs">
+          <div className="bg-white rounded-3xl border border-slate-200 p-8 text-center space-y-4 shadow-xs animate-card">
             <div className="w-12 h-12 rounded-2xl bg-dairy-100 text-dairy-700 flex items-center justify-center mx-auto">
               <Users className="w-6 h-6" />
             </div>
@@ -468,7 +468,7 @@ export default function OwnerDashboard({ user, onSignOut }) {
 
         {/* TAB 1: DAILY ENTRY */}
         {tab === 'daily' && customers.length > 0 && (
-          <div className="space-y-4">
+          <div key="tab-daily" className="space-y-4 animate-tab">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 shadow-xs">
                 <button
@@ -549,7 +549,7 @@ export default function OwnerDashboard({ user, onSignOut }) {
                 return (
                   <div
                     key={s.customer.id}
-                    className={`bg-white rounded-2xl border p-4 flex items-center justify-between gap-3 transition ${
+                    className={`bg-white rounded-2xl border p-4 flex items-center justify-between gap-3 card-interactive animate-card ${
                       hasEntry ? 'border-emerald-200' : 'border-slate-200'
                     }`}
                   >
@@ -634,7 +634,7 @@ export default function OwnerDashboard({ user, onSignOut }) {
 
         {/* TAB 2: MONTHLY MONEY CALCULATION */}
         {tab === 'bills' && customers.length > 0 && (
-          <div className="space-y-4">
+          <div key="tab-bills" className="space-y-4 animate-tab">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex items-center gap-2 bg-white border border-slate-200 rounded-xl p-1 shadow-xs">
                 <button
@@ -716,7 +716,7 @@ export default function OwnerDashboard({ user, onSignOut }) {
               {filteredCustomers.map((s) => (
                 <div
                   key={s.customer.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 card-interactive animate-card"
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
@@ -816,7 +816,7 @@ export default function OwnerDashboard({ user, onSignOut }) {
 
         {/* TAB 3: CUSTOMERS */}
         {tab === 'customers' && customers.length > 0 && (
-          <div className="space-y-4">
+          <div key="tab-customers" className="space-y-4 animate-tab">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="relative flex-1 min-w-[200px] max-w-xs">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -841,7 +841,7 @@ export default function OwnerDashboard({ user, onSignOut }) {
               {filteredCustomers.map(({ customer: c }) => (
                 <div
                   key={c.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between gap-3"
+                  className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between gap-3 card-interactive animate-card"
                 >
                   <div>
                     <div className="flex items-center gap-2">
@@ -881,7 +881,7 @@ export default function OwnerDashboard({ user, onSignOut }) {
 
         {/* TAB 4: SETTINGS & RATES */}
         {tab === 'settings' && (
-          <div className="max-w-xl space-y-5">
+          <div key="tab-settings" className="max-w-xl space-y-5 animate-tab">
             <form
               onSubmit={saveSettings}
               className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4"
@@ -1054,10 +1054,10 @@ export default function OwnerDashboard({ user, onSignOut }) {
       />
 
       {customerModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-backdrop">
           <form
             onSubmit={saveCustomer}
-            className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl"
+            className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl animate-modal"
           >
             <h3 className="text-lg font-bold text-slate-900">
               {customerModal.editing ? 'Edit Customer' : 'Add Customer'}
@@ -1121,10 +1121,10 @@ export default function OwnerDashboard({ user, onSignOut }) {
       )}
 
       {paymentModal.open && paymentModal.summary && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-backdrop">
           <form
             onSubmit={submitPayment}
-            className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl"
+            className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl animate-modal"
           >
             <div>
               <h3 className="text-lg font-bold text-slate-900">Record Payment</h3>

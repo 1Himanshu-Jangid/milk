@@ -86,8 +86,8 @@ export default function CustomerMonthModal({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
-      <div className="w-full max-w-2xl bg-slate-50 rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs p-0 sm:p-4 animate-backdrop">
+      <div className="w-full max-w-2xl bg-slate-50 rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden animate-modal">
         <div className="bg-white px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <div>
             <p className="text-xs font-semibold text-dairy-600 uppercase">

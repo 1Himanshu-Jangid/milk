@@ -131,7 +131,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-dairy-50 via-white to-slate-50 flex items-center justify-center p-4">
-      <div className="max-w-sm w-full bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5 text-center">
+      <div className="max-w-sm w-full bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5 text-center animate-card">
         <div className="w-14 h-14 rounded-2xl bg-dairy-600 text-white flex items-center justify-center mx-auto shadow-sm">
           <Milk className="w-7 h-7" />
         </div>
