@@ -311,13 +311,6 @@ export default function OwnerDashboard() {
     }
   }
 
-  async function handleClearAll() {
-    if (!window.confirm('Delete ALL customers, entries, and payments?')) return;
-    await fetch('/api/owner/clear', { method: 'POST' });
-    showToast('All data cleared');
-    loadDashboard();
-  }
-
   function sendWhatsAppBill(summary) {
     const text = buildWhatsAppBillText({
       dairyName: dashboard?.settings?.dairyName || 'My Milk Business',
@@ -996,17 +989,6 @@ export default function OwnerDashboard() {
                   </div>
                 )}
               </div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-              <h3 className="text-sm font-bold text-slate-900">Reset Data</h3>
-              <button
-                type="button"
-                onClick={handleClearAll}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 text-xs font-bold text-rose-700 hover:bg-rose-100"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> Clear All Customers & Entries
-              </button>
             </div>
           </div>
         )}
