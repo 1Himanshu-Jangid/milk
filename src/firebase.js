@@ -23,16 +23,19 @@ export const isFirebaseConfigured = Boolean(
     firebaseConfig.appId
 );
 
+export function createGoogleProvider() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  return provider;
+}
+
 let app = null;
 let auth = null;
 let db = null;
-let googleProvider = null;
 
 if (isFirebaseConfigured) {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
-  googleProvider = new GoogleAuthProvider();
-  googleProvider.setCustomParameters({ prompt: 'select_account' });
 
   try {
     db = initializeFirestore(app, {
@@ -45,4 +48,4 @@ if (isFirebaseConfigured) {
   }
 }
 
-export { app, auth, db, googleProvider };
+export { app, auth, db };

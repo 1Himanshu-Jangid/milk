@@ -7,56 +7,118 @@ import {
   signOut,
 } from 'firebase/auth';
 import { Cloud, Milk, ShieldCheck } from 'lucide-react';
-import { auth, googleProvider, isFirebaseConfigured } from './firebase';
+import { auth, createGoogleProvider, isFirebaseConfigured } from './firebase';
 import OwnerDashboard from './components/OwnerDashboard';
+
+function formatAuthError(err) {
+  const code = err?.code || '';
+  if (code === 'auth/popup-blocked') {
+    return 'Popup was blocked by your browser. Allow popups for this site and try again, or use Redirect Sign-In below.';
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return 'Previous sign-in popup was cancelled. Please tap Continue with Google once.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return `Domain "${window.location.hostname}" is not authorized in Firebase Authentication Settings.`;
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error while connecting to Google. Check your internet connection and try again.';
+  }
+  if (code === 'auth/account-exists-with-different-credential') {
+    return 'This email is linked with a different sign-in method in Firebase.';
+  }
+  return err?.message || 'Google sign-in failed. Please try again.';
+}
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(isFirebaseConfigured);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [showRedirectOption, setShowRedirectOption] = useState(false);
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) return;
+    let active = true;
+    let unsub = () => {};
 
-    getRedirectResult(auth).catch((err) => {
-      if (err?.message) setAuthError(err.message);
-    });
+    (async () => {
+      try {
+        await getRedirectResult(auth);
+      } catch (err) {
+        if (active && err?.code !== 'auth/popup-closed-by-user') {
+          setAuthError(formatAuthError(err));
+        }
+      }
 
-    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
-      setUser(firebaseUser);
-      setCheckingAuth(false);
-    });
-    return () => unsub();
+      if (!active) return;
+      unsub = onAuthStateChanged(auth, (firebaseUser) => {
+        setUser(firebaseUser);
+        setCheckingAuth(false);
+        setSigningIn(false);
+      });
+    })();
+
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   async function handleGoogleSignIn() {
-    if (!auth || !googleProvider) return;
+    if (!auth || signingIn) return;
     setSigningIn(true);
     setAuthError('');
+    setShowRedirectOption(false);
     try {
-      await signInWithPopup(auth, googleProvider);
+      await signInWithPopup(auth, createGoogleProvider());
     } catch (err) {
-      if (
-        err?.code === 'auth/popup-blocked' ||
-        err?.code === 'auth/operation-not-supported-in-this-environment'
-      ) {
-        try {
-          await signInWithRedirect(auth, googleProvider);
-          return;
-        } catch (redirErr) {
-          setAuthError(redirErr?.message || 'Google sign-in failed');
+      if (err?.code === 'auth/popup-closed-by-user') {
+        setAuthError('');
+      } else {
+        setAuthError(formatAuthError(err));
+        if (
+          err?.code === 'auth/popup-blocked' ||
+          err?.code === 'auth/operation-not-supported-in-this-environment' ||
+          err?.code === 'auth/internal-error'
+        ) {
+          setShowRedirectOption(true);
         }
-      } else if (err?.code !== 'auth/popup-closed-by-user') {
-        setAuthError(err?.message || 'Google sign-in failed');
       }
     } finally {
       setSigningIn(false);
     }
   }
 
+  async function handleRedirectSignIn() {
+    if (!auth || signingIn) return;
+    setSigningIn(true);
+    setAuthError('');
+    try {
+      await signInWithRedirect(auth, createGoogleProvider());
+    } catch (err) {
+      setAuthError(formatAuthError(err));
+      setSigningIn(false);
+    }
+  }
+
+  async function handleSwitchAccount() {
+    if (!auth) return;
+    setAuthError('');
+    try {
+      await signInWithPopup(auth, createGoogleProvider());
+    } catch (err) {
+      if (err?.code !== 'auth/popup-closed-by-user') {
+        await signOut(auth);
+        setAuthError(formatAuthError(err));
+      }
+    }
+  }
+
   async function handleSignOut() {
     if (!auth) return;
+    setAuthError('');
+    setShowRedirectOption(false);
     await signOut(auth);
   }
 
@@ -126,7 +188,14 @@ export default function App() {
   }
 
   if (user) {
-    return <OwnerDashboard user={user} onSignOut={handleSignOut} />;
+    return (
+      <OwnerDashboard
+        key={user.uid}
+        user={user}
+        onSwitchAccount={handleSwitchAccount}
+        onSignOut={handleSignOut}
+      />
+    );
   }
 
   return (
@@ -154,9 +223,19 @@ export default function App() {
         </div>
 
         {authError && (
-          <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 font-medium">
-            {authError}
-          </p>
+          <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2.5 font-medium space-y-2 text-left">
+            <p>{authError}</p>
+            {showRedirectOption && (
+              <button
+                type="button"
+                disabled={signingIn}
+                onClick={handleRedirectSignIn}
+                className="underline font-bold text-rose-800 hover:text-rose-950"
+              >
+                Try Redirect Sign-In instead →
+              </button>
+            )}
+          </div>
         )}
 
         <button
@@ -173,6 +252,10 @@ export default function App() {
           </svg>
           {signingIn ? 'Signing in...' : 'Continue with Google'}
         </button>
+
+        <p className="text-[11px] text-slate-400">
+          You can pick any Gmail account in the Google popup to open or switch registers.
+        </p>
       </div>
     </div>
   );

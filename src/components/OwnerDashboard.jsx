@@ -44,7 +44,7 @@ import {
   shiftMonthStr,
 } from '../utils/format';
 
-export default function OwnerDashboard({ user, onSignOut }) {
+export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
   const [tab, setTab] = useState('daily'); // 'daily' | 'bills' | 'customers' | 'settings'
   const [month, setMonth] = useState(getCurrentMonthStr());
   const [date, setDate] = useState(getTodayStr());
@@ -967,6 +967,26 @@ export default function OwnerDashboard({ user, onSignOut }) {
                 <p>
                   All customers, daily milk/ghee entries, and payments auto-save to Google Cloud Firestore under your Gmail account.
                 </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-1">
+                {onSwitchAccount && (
+                  <button
+                    type="button"
+                    onClick={onSwitchAccount}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+                  >
+                    Switch Google Account
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign Out
+                </button>
               </div>
             </div>
           </div>
