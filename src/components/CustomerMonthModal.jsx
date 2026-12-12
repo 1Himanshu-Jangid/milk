@@ -33,20 +33,28 @@ export default function CustomerMonthModal({
   const [month, setMonth] = useState(initialMonth);
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [viewMode, setViewMode] = useState('list');
   const [onlyBought, setOnlyBought] = useState(false);
   const [editor, setEditor] = useState({ open: false, date: '', entry: null });
 
   useEffect(() => {
-    if (isOpen) setMonth(initialMonth);
-  }, [isOpen, initialMonth]);
+    if (isOpen) {
+      setMonth(initialMonth);
+      setSummary(null);
+      setLoadError('');
+    }
+  }, [isOpen, initialMonth, customerId]);
 
   const loadMonth = useCallback(async () => {
     if (!isOpen || !customerId || !user) return;
     setLoading(true);
+    setLoadError('');
     try {
       const data = await loadCustomerMonthFromCloud(user, customerId, month);
       setSummary(data);
+    } catch (err) {
+      setLoadError(err?.message || 'Could not load monthly records');
     } finally {
       setLoading(false);
     }
@@ -214,7 +222,11 @@ export default function CustomerMonthModal({
             )}
           </div>
 
-          {loading && !summary ? (
+          {loadError ? (
+            <div className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-800">
+              {loadError}
+            </div>
+          ) : loading && !summary ? (
             <p className="text-center text-sm text-slate-500 py-8">Loading records...</p>
           ) : viewMode === 'calendar' ? (
             <CalendarGrid

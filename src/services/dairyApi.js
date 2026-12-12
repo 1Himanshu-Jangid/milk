@@ -166,9 +166,9 @@ export async function saveSettingsToCloud(uid, updates) {
     ...current,
     ...updates,
     rates: {
-      ...DEFAULT_SETTINGS.rates,
-      ...(current.rates || {}),
-      ...(updates.rates || {}),
+      cow: Math.max(0, Number(updates?.rates?.cow ?? current?.rates?.cow ?? DEFAULT_SETTINGS.rates.cow) || 0),
+      buffalo: Math.max(0, Number(updates?.rates?.buffalo ?? current?.rates?.buffalo ?? DEFAULT_SETTINGS.rates.buffalo) || 0),
+      ghee: Math.max(0, Number(updates?.rates?.ghee ?? current?.rates?.ghee ?? DEFAULT_SETTINGS.rates.ghee) || 0),
     },
     updatedAt: new Date().toISOString(),
   };
@@ -219,23 +219,12 @@ export async function loadDashboardFromCloud(user, monthStr, dateStr) {
 }
 
 export async function loadCustomerMonthFromCloud(user, customerId, monthStr) {
+  // Query by single field (customerId) so Firestore never requires a manual composite index
   const [settings, custSnap, entriesSnap, paySnap] = await Promise.all([
     getOrInitSettings(user),
     getDoc(doc(db, 'users', user.uid, 'customers', customerId)),
-    getDocs(
-      query(
-        entriesCol(user.uid),
-        where('customerId', '==', customerId),
-        where('month', '==', monthStr)
-      )
-    ),
-    getDocs(
-      query(
-        paymentsCol(user.uid),
-        where('customerId', '==', customerId),
-        where('month', '==', monthStr)
-      )
-    ),
+    getDocs(query(entriesCol(user.uid), where('customerId', '==', customerId))),
+    getDocs(query(paymentsCol(user.uid), where('customerId', '==', customerId))),
   ]);
 
   if (!custSnap.exists()) {
@@ -291,17 +280,25 @@ export async function updateCustomerInCloud(uid, id, { name, phone, primaryProdu
 }
 
 export async function deleteCustomerFromCloud(uid, id) {
-  const batch = writeBatch(db);
-  batch.delete(doc(db, 'users', uid, 'customers', id));
-
   const [entriesSnap, paySnap] = await Promise.all([
     getDocs(query(entriesCol(uid), where('customerId', '==', id))),
     getDocs(query(paymentsCol(uid), where('customerId', '==', id))),
   ]);
 
-  entriesSnap.forEach((d) => batch.delete(d.ref));
-  paySnap.forEach((d) => batch.delete(d.ref));
-  await batch.commit();
+  const refs = [
+    doc(db, 'users', uid, 'customers', id),
+    ...entriesSnap.docs.map((d) => d.ref),
+    ...paySnap.docs.map((d) => d.ref),
+  ];
+
+  // Firestore writeBatch limit is 500 operations per batch
+  for (let i = 0; i < refs.length; i += 450) {
+    const batch = writeBatch(db);
+    for (const ref of refs.slice(i, i + 450)) {
+      batch.delete(ref);
+    }
+    await batch.commit();
+  }
 }
 
 export async function saveEntryToCloud(

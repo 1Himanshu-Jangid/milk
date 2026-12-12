@@ -31,6 +31,7 @@ export function getTodayStr() {
 }
 
 export function shiftDateStr(dateStr, deltaDays) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return getTodayStr();
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(y, m - 1, d + deltaDays);
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
@@ -44,18 +45,21 @@ export function getCurrentMonthStr() {
 }
 
 export function shiftMonthStr(monthStr, delta) {
+  if (!monthStr || !/^\d{4}-\d{2}$/.test(monthStr)) return getCurrentMonthStr();
   const [y, m] = monthStr.split('-').map(Number);
   const dt = new Date(y, m - 1 + delta, 1);
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
 }
 
 export function getMonthLabel(monthStr) {
+  if (!monthStr || !/^\d{4}-\d{2}$/.test(monthStr)) return '';
   const [y, m] = monthStr.split('-').map(Number);
   const dt = new Date(y, m - 1, 1);
   return dt.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 }
 
 export function formatPrettyDate(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return '';
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
   return dt.toLocaleDateString('en-IN', {
@@ -67,6 +71,7 @@ export function formatPrettyDate(dateStr) {
 }
 
 export function formatShortDate(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return '';
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
   return dt.toLocaleDateString('en-IN', {
@@ -76,6 +81,7 @@ export function formatShortDate(dateStr) {
 }
 
 export function getMonthDates(monthStr) {
+  if (!monthStr || !/^\d{4}-\d{2}$/.test(monthStr)) return [];
   const [y, m] = monthStr.split('-').map(Number);
   const days = new Date(y, m, 0).getDate();
   const list = [];

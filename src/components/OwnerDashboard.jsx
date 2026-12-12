@@ -130,8 +130,9 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
   }
 
   function handleDateChange(newDate) {
+    if (!newDate || !/^\d{4}-\d{2}-\d{2}$/.test(newDate)) return;
     setDate(newDate);
-    if (newDate && newDate.slice(0, 7) !== month) {
+    if (newDate.slice(0, 7) !== month) {
       setMonth(newDate.slice(0, 7));
     }
   }

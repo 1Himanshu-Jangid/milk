@@ -50,18 +50,23 @@ export default function App() {
     if (!isFirebaseConfigured || !auth) return;
     let active = true;
 
+    const hadPendingRedirect = sessionStorage.getItem(REDIRECT_FLAG) === '1';
+    let redirectDone = !hadPendingRedirect;
+
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       if (!active) return;
       if (firebaseUser) {
         sessionStorage.removeItem(REDIRECT_FLAG);
+        redirectDone = true;
       }
       setUser(firebaseUser);
-      setCheckingAuth(false);
+      if (redirectDone) {
+        setCheckingAuth(false);
+      }
       setSigningIn(false);
     });
 
     (async () => {
-      const hadPendingRedirect = sessionStorage.getItem(REDIRECT_FLAG) === '1';
       try {
         const result = await getRedirectResult(auth);
         if (!active) return;
@@ -79,6 +84,7 @@ export default function App() {
           setAuthError(formatAuthError(err));
         }
       } finally {
+        redirectDone = true;
         if (active) setCheckingAuth(false);
       }
     })();

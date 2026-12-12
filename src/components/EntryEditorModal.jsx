@@ -188,8 +188,9 @@ export default function EntryEditorModal({
                 type="number"
                 step="0.25"
                 min="0"
-                value={activeMilkQty}
-                onChange={(e) => setActiveMilkQty(e.target.value)}
+                placeholder="0"
+                value={activeMilkQty === 0 ? '' : activeMilkQty}
+                onChange={(e) => setActiveMilkQty(e.target.value === '' ? 0 : e.target.value)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-dairy-500"
               />
             </div>
@@ -248,8 +249,13 @@ export default function EntryEditorModal({
                 type="number"
                 step="50"
                 min="0"
-                value={gheeGrams}
-                onChange={(e) => setGheeGrams(Math.max(0, Number(e.target.value || 0)))}
+                placeholder="0"
+                value={gheeGrams === 0 ? '' : gheeGrams}
+                onChange={(e) =>
+                  setGheeGrams(
+                    e.target.value === '' ? 0 : Math.max(0, Number(e.target.value || 0))
+                  )
+                }
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
