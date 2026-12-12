@@ -537,7 +537,7 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                 return (
                   <div
                     key={s.customer.id}
-                    className={`bg-white rounded-2xl border p-4 flex items-center justify-between gap-3 card-interactive animate-card ${
+                    className={`bg-white rounded-2xl border p-4 flex items-center justify-between gap-3 card-interactive ${
                       hasEntry ? 'border-emerald-200' : 'border-slate-200'
                     }`}
                   >
@@ -699,7 +699,7 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
               {filteredCustomers.map((s) => (
                 <div
                   key={s.customer.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 card-interactive animate-card"
+                  className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 card-interactive"
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
@@ -827,7 +827,7 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                 return (
                 <div
                   key={c.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between gap-3 card-interactive animate-card"
+                  className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between gap-3 card-interactive"
                 >
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -1027,7 +1027,7 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
       />
 
       {customerModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-backdrop">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 animate-backdrop">
           <form
             onSubmit={saveCustomer}
             className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl animate-modal max-h-[92vh] overflow-y-auto"
@@ -1146,7 +1146,7 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
       )}
 
       {paymentModal.open && paymentModal.summary && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-backdrop">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 animate-backdrop">
           <form
             onSubmit={submitPayment}
             className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl animate-modal"
