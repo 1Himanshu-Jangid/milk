@@ -7,10 +7,56 @@ import {
   signOut,
 } from 'firebase/auth';
 import { Cloud, Milk, ShieldCheck } from 'lucide-react';
-import { auth, createGoogleProvider, isFirebaseConfigured } from './firebase';
+import {
+  applyAuthPersistence,
+  auth,
+  createGoogleProvider,
+  isFirebaseConfigured,
+} from './firebase';
 import OwnerDashboard from './components/OwnerDashboard';
 
 const REDIRECT_FLAG = 'milk_auth_redirect_pending';
+const REMEMBER_ME_KEY = 'milk_remember_me';
+const REMEMBERED_EMAIL_KEY = 'milk_remembered_email';
+
+function readRememberMePref() {
+  try {
+    return localStorage.getItem(REMEMBER_ME_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+function readRememberedEmail() {
+  try {
+    return localStorage.getItem(REMEMBERED_EMAIL_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function writeRememberMePref(enabled) {
+  try {
+    localStorage.setItem(REMEMBER_ME_KEY, enabled ? '1' : '0');
+    if (!enabled) {
+      localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function writeRememberedEmail(email) {
+  try {
+    if (email) {
+      localStorage.setItem(REMEMBERED_EMAIL_KEY, email);
+    } else {
+      localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
 
 function formatAuthError(err) {
   const code = err?.code || '';
@@ -45,6 +91,8 @@ export default function App() {
   const [checkingAuth, setCheckingAuth] = useState(isFirebaseConfigured);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [rememberMe, setRememberMe] = useState(readRememberMePref);
+  const [rememberedEmail, setRememberedEmail] = useState(readRememberedEmail);
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) return;
@@ -53,11 +101,25 @@ export default function App() {
     const hadPendingRedirect = sessionStorage.getItem(REDIRECT_FLAG) === '1';
     let redirectDone = !hadPendingRedirect;
 
+    const syncRememberedUser = (firebaseUser) => {
+      if (!firebaseUser) return;
+      if (readRememberMePref()) {
+        if (firebaseUser.email) {
+          writeRememberedEmail(firebaseUser.email);
+          setRememberedEmail(firebaseUser.email);
+        }
+        if (navigator.storage?.persist) {
+          navigator.storage.persist().catch(() => {});
+        }
+      }
+    };
+
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       if (!active) return;
       if (firebaseUser) {
         sessionStorage.removeItem(REDIRECT_FLAG);
         redirectDone = true;
+        syncRememberedUser(firebaseUser);
       }
       setUser(firebaseUser);
       if (redirectDone) {
@@ -68,10 +130,14 @@ export default function App() {
 
     (async () => {
       try {
+        if (typeof auth.authStateReady === 'function') {
+          await auth.authStateReady();
+        }
         const result = await getRedirectResult(auth);
         if (!active) return;
         if (result?.user) {
           sessionStorage.removeItem(REDIRECT_FLAG);
+          syncRememberedUser(result.user);
         } else if (hadPendingRedirect && !auth.currentUser) {
           sessionStorage.removeItem(REDIRECT_FLAG);
           setAuthError(
@@ -95,33 +161,56 @@ export default function App() {
     };
   }, []);
 
-  async function startRedirectLogin() {
-    sessionStorage.setItem(REDIRECT_FLAG, '1');
-    await signInWithRedirect(auth, createGoogleProvider());
+  function handleRememberMeChange(checked) {
+    setRememberMe(checked);
+    writeRememberMePref(checked);
+    if (!checked) {
+      setRememberedEmail('');
+    }
   }
 
-  async function handleGoogleSignIn() {
-    if (!auth || signingIn) return;
-    setSigningIn(true);
-    setAuthError('');
+  async function startRedirectLogin(provider) {
+    sessionStorage.setItem(REDIRECT_FLAG, '1');
+    await signInWithRedirect(auth, provider);
+  }
+
+  async function signInWithGoogleProvider(providerOptions, { signOutOnFailure = false } = {}) {
+    await applyAuthPersistence(rememberMe);
+    const provider = createGoogleProvider(providerOptions);
     try {
-      await signInWithPopup(auth, createGoogleProvider());
-      setSigningIn(false);
+      await signInWithPopup(auth, provider);
+      return true;
     } catch (err) {
       if (shouldFallbackToRedirect(err)) {
         try {
-          await startRedirectLogin();
-          return;
+          await startRedirectLogin(provider);
+          return false;
         } catch (redirErr) {
           sessionStorage.removeItem(REDIRECT_FLAG);
           setAuthError(formatAuthError(redirErr));
-          setSigningIn(false);
-          return;
+          return true;
         }
       }
       if (err?.code !== 'auth/popup-closed-by-user') {
+        if (signOutOnFailure) {
+          await signOut(auth);
+        }
         setAuthError(formatAuthError(err));
       }
+      return true;
+    }
+  }
+
+  async function handleGoogleSignIn(forceSelectAccount = false) {
+    if (!auth || signingIn) return;
+    setSigningIn(true);
+    setAuthError('');
+    const useHint = !forceSelectAccount && rememberMe && Boolean(rememberedEmail);
+    const finished = await signInWithGoogleProvider({
+      loginHint: useHint ? rememberedEmail : '',
+      forceSelectAccount: !useHint,
+    });
+    if (finished) {
       setSigningIn(false);
     }
   }
@@ -129,29 +218,17 @@ export default function App() {
   async function handleSwitchAccount() {
     if (!auth) return;
     setAuthError('');
-    try {
-      await signInWithPopup(auth, createGoogleProvider());
-    } catch (err) {
-      if (shouldFallbackToRedirect(err)) {
-        try {
-          await startRedirectLogin();
-          return;
-        } catch (redirErr) {
-          sessionStorage.removeItem(REDIRECT_FLAG);
-          setAuthError(formatAuthError(redirErr));
-          return;
-        }
-      }
-      if (err?.code !== 'auth/popup-closed-by-user') {
-        await signOut(auth);
-        setAuthError(formatAuthError(err));
-      }
-    }
+    await signInWithGoogleProvider(
+      { forceSelectAccount: true },
+      { signOutOnFailure: true }
+    );
   }
 
   async function handleSignOut() {
     if (!auth) return;
     sessionStorage.removeItem(REDIRECT_FLAG);
+    writeRememberedEmail('');
+    setRememberedEmail('');
     setAuthError('');
     await signOut(auth);
   }
@@ -262,10 +339,29 @@ export default function App() {
           </div>
         )}
 
+        <label
+          htmlFor="remember-me"
+          className="flex items-start gap-2.5 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left cursor-pointer hover:bg-slate-100/80 transition select-none"
+        >
+          <input
+            id="remember-me"
+            type="checkbox"
+            checked={rememberMe}
+            onChange={(e) => handleRememberMeChange(e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-dairy-600 focus:ring-dairy-500 cursor-pointer accent-emerald-700"
+          />
+          <div className="space-y-0.5">
+            <div className="text-xs font-bold text-slate-800">Remember me on Chrome</div>
+            <p className="text-[11px] text-slate-500 leading-snug">
+              Keep me signed in automatically on this browser so it does not ask every day.
+            </p>
+          </div>
+        </label>
+
         <button
           type="button"
           disabled={signingIn}
-          onClick={handleGoogleSignIn}
+          onClick={() => handleGoogleSignIn(false)}
           className="w-full inline-flex items-center justify-center gap-2.5 py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-sm transition disabled:opacity-50"
         >
           <svg className="w-4 h-4" viewBox="0 0 24 24">
@@ -274,12 +370,27 @@ export default function App() {
               d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.8 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.2-1.6H12z"
             />
           </svg>
-          {signingIn ? 'Opening Google...' : 'Continue with Google'}
+          {signingIn
+            ? 'Opening Google...'
+            : rememberedEmail
+            ? `Continue as ${rememberedEmail}`
+            : 'Continue with Google'}
         </button>
 
-        <p className="text-[11px] text-slate-400">
-          You can pick any Gmail account in the Google screen to open or switch registers.
-        </p>
+        {rememberedEmail ? (
+          <button
+            type="button"
+            disabled={signingIn}
+            onClick={() => handleGoogleSignIn(true)}
+            className="text-xs font-semibold text-dairy-700 hover:text-dairy-800 underline"
+          >
+            Use a different Gmail account
+          </button>
+        ) : (
+          <p className="text-[11px] text-slate-400">
+            You can pick any Gmail account in the Google screen to open or switch registers.
+          </p>
+        )}
       </div>
     </div>
   );

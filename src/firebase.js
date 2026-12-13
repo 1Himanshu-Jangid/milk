@@ -1,5 +1,12 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  indexedDBLocalPersistence,
+  setPersistence,
+} from 'firebase/auth';
 import {
   getFirestore,
   initializeFirestore,
@@ -23,10 +30,37 @@ export const isFirebaseConfigured = Boolean(
     firebaseConfig.appId
 );
 
-export function createGoogleProvider() {
+export function createGoogleProvider({ loginHint = '', forceSelectAccount = false } = {}) {
   const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
+  const params = {};
+  if (forceSelectAccount) {
+    params.prompt = 'select_account';
+  } else if (loginHint) {
+    params.login_hint = loginHint;
+  } else {
+    params.prompt = 'select_account';
+  }
+  provider.setCustomParameters(params);
   return provider;
+}
+
+/**
+ * Configures Firebase Auth storage persistence based on the "Remember Me" choice.
+ */
+export async function applyAuthPersistence(rememberMe = true) {
+  if (!auth) return;
+  if (!rememberMe) {
+    await setPersistence(auth, browserSessionPersistence);
+    return;
+  }
+  try {
+    await setPersistence(auth, indexedDBLocalPersistence);
+  } catch {
+    await setPersistence(auth, browserLocalPersistence);
+  }
+  if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+    navigator.storage.persist().catch(() => {});
+  }
 }
 
 let app = null;
