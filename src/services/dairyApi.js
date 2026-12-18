@@ -19,9 +19,12 @@ const DEFAULT_SETTINGS = {
   rates: {
     cow: 65,
     buffalo: 75,
-    ghee: 900,
+    cowGhee: 1000,
+    buffaloGhee: 900,
   },
 };
+
+const VALID_PRIMARY_PRODUCTS = ['cow', 'buffalo', 'cowGhee', 'buffaloGhee', 'ghee'];
 
 function userDocRef(uid) {
   return doc(db, 'users', uid);
@@ -39,10 +42,66 @@ function paymentsCol(uid) {
   return collection(db, 'users', uid, 'payments');
 }
 
+function pickRate(rawValue, fallback) {
+  if (rawValue !== '' && rawValue !== null && rawValue !== undefined) {
+    const num = Number(rawValue);
+    if (Number.isFinite(num) && num >= 0) return num;
+  }
+  return Number(fallback);
+}
+
+/**
+ * Normalizes settings rates and migrates legacy single `ghee` rate into Cow/Buffalo Ghee.
+ */
+export function normalizeSettingsRates(rawRates, fallbackRates = DEFAULT_SETTINGS.rates) {
+  const src = rawRates && typeof rawRates === 'object' ? rawRates : {};
+  const fb = fallbackRates && typeof fallbackRates === 'object' ? fallbackRates : DEFAULT_SETTINGS.rates;
+  const legacyGhee = src.ghee ?? fb.ghee;
+  return {
+    cow: pickRate(src.cow, fb.cow ?? DEFAULT_SETTINGS.rates.cow),
+    buffalo: pickRate(src.buffalo, fb.buffalo ?? DEFAULT_SETTINGS.rates.buffalo),
+    cowGhee: pickRate(src.cowGhee ?? legacyGhee, fb.cowGhee ?? DEFAULT_SETTINGS.rates.cowGhee),
+    buffaloGhee: pickRate(src.buffaloGhee ?? legacyGhee, fb.buffaloGhee ?? DEFAULT_SETTINGS.rates.buffaloGhee),
+  };
+}
+
+/**
+ * Extracts milk & Cow/Buffalo Ghee quantities, mapping legacy `gheeGrams` entries cleanly.
+ */
+export function resolveEntryQuantities(entry, customer) {
+  const cowLiters = Math.max(0, Number(entry?.cowLiters || 0));
+  const buffaloLiters = Math.max(0, Number(entry?.buffaloLiters || 0));
+  const hasSplitGhee =
+    entry?.cowGheeGrams !== undefined || entry?.buffaloGheeGrams !== undefined;
+
+  let cowGheeGrams = 0;
+  let buffaloGheeGrams = 0;
+  if (hasSplitGhee) {
+    cowGheeGrams = Math.max(0, Math.round(Number(entry?.cowGheeGrams || 0)));
+    buffaloGheeGrams = Math.max(0, Math.round(Number(entry?.buffaloGheeGrams || 0)));
+  } else {
+    const legacy = Math.max(0, Math.round(Number(entry?.gheeGrams || 0)));
+    if (legacy > 0) {
+      if (customer?.primaryProduct === 'cow' || customer?.primaryProduct === 'cowGhee') {
+        cowGheeGrams = legacy;
+      } else {
+        buffaloGheeGrams = legacy;
+      }
+    }
+  }
+
+  return {
+    cowLiters,
+    buffaloLiters,
+    cowGheeGrams,
+    buffaloGheeGrams,
+  };
+}
+
 function normalizeCustomRates(customRates) {
   const out = {};
   if (!customRates || typeof customRates !== 'object') return out;
-  for (const key of ['cow', 'buffalo', 'ghee']) {
+  for (const key of ['cow', 'buffalo', 'cowGhee', 'buffaloGhee', 'ghee']) {
     const raw = customRates[key];
     if (raw !== '' && raw !== null && raw !== undefined) {
       const num = Number(raw);
@@ -56,16 +115,12 @@ function normalizeCustomRates(customRates) {
 
 export function getEffectiveRates(customer, settings) {
   const cr = customer?.customRates || {};
+  const base = normalizeSettingsRates(settings?.rates);
   return {
-    cow: cr.cow !== undefined && cr.cow !== null && cr.cow !== '' ? Number(cr.cow) : Number(settings.rates.cow),
-    buffalo:
-      cr.buffalo !== undefined && cr.buffalo !== null && cr.buffalo !== ''
-        ? Number(cr.buffalo)
-        : Number(settings.rates.buffalo),
-    ghee:
-      cr.ghee !== undefined && cr.ghee !== null && cr.ghee !== ''
-        ? Number(cr.ghee)
-        : Number(settings.rates.ghee),
+    cow: pickRate(cr.cow, base.cow),
+    buffalo: pickRate(cr.buffalo, base.buffalo),
+    cowGhee: pickRate(cr.cowGhee ?? cr.ghee, base.cowGhee),
+    buffaloGhee: pickRate(cr.buffaloGhee ?? cr.ghee, base.buffaloGhee),
   };
 }
 
@@ -73,7 +128,8 @@ export function computeMonthlySummaryFromLists(customer, settings, entriesList, 
   const rates = getEffectiveRates(customer, settings);
   let cowLiters = 0;
   let buffaloLiters = 0;
-  let gheeGrams = 0;
+  let cowGheeGrams = 0;
+  let buffaloGheeGrams = 0;
   let activeDays = 0;
   const dailyEntries = [];
 
@@ -81,19 +137,29 @@ export function computeMonthlySummaryFromLists(customer, settings, entriesList, 
     if (entry.customerId !== customer.id) continue;
     if (!entry.date?.startsWith(monthStr)) continue;
 
-    const c = Number(entry.cowLiters || 0);
-    const b = Number(entry.buffaloLiters || 0);
-    const g = Number(entry.gheeGrams || 0);
-    if (c <= 0 && b <= 0 && g <= 0) continue;
+    const { cowLiters: c, buffaloLiters: b, cowGheeGrams: cg, buffaloGheeGrams: bg } =
+      resolveEntryQuantities(entry, customer);
+    if (c <= 0 && b <= 0 && cg <= 0 && bg <= 0) continue;
 
     cowLiters = round2(cowLiters + c);
     buffaloLiters = round2(buffaloLiters + b);
-    gheeGrams += g;
+    cowGheeGrams += cg;
+    buffaloGheeGrams += bg;
     activeDays += 1;
 
-    const dayAmount = round2(c * rates.cow + b * rates.buffalo + (g / 1000) * rates.ghee);
+    const dayAmount = round2(
+      c * rates.cow +
+        b * rates.buffalo +
+        (cg / 1000) * rates.cowGhee +
+        (bg / 1000) * rates.buffaloGhee
+    );
     dailyEntries.push({
       ...entry,
+      cowLiters: c,
+      buffaloLiters: b,
+      cowGheeGrams: cg,
+      buffaloGheeGrams: bg,
+      gheeGrams: cg + bg,
       dayAmount,
     });
   }
@@ -102,7 +168,10 @@ export function computeMonthlySummaryFromLists(customer, settings, entriesList, 
 
   const cowAmount = round2(cowLiters * rates.cow);
   const buffaloAmount = round2(buffaloLiters * rates.buffalo);
-  const gheeAmount = round2((gheeGrams / 1000) * rates.ghee);
+  const cowGheeAmount = round2((cowGheeGrams / 1000) * rates.cowGhee);
+  const buffaloGheeAmount = round2((buffaloGheeGrams / 1000) * rates.buffaloGhee);
+  const gheeGrams = cowGheeGrams + buffaloGheeGrams;
+  const gheeAmount = round2(cowGheeAmount + buffaloGheeAmount);
   const totalBill = round2(cowAmount + buffaloAmount + gheeAmount);
 
   const monthPayments = paymentsList.filter(
@@ -120,9 +189,13 @@ export function computeMonthlySummaryFromLists(customer, settings, entriesList, 
     activeDays,
     cowLiters,
     buffaloLiters,
+    cowGheeGrams,
+    buffaloGheeGrams,
     gheeGrams,
     cowAmount,
     buffaloAmount,
+    cowGheeAmount,
+    buffaloGheeAmount,
     gheeAmount,
     totalBill,
     totalPaid,
@@ -140,10 +213,7 @@ export async function getOrInitSettings(user) {
     return {
       ...DEFAULT_SETTINGS,
       ...data,
-      rates: {
-        ...DEFAULT_SETTINGS.rates,
-        ...(data.rates || {}),
-      },
+      rates: normalizeSettingsRates(data.rates),
       backupEmail: data.backupEmail || user.email || '',
     };
   }
@@ -161,15 +231,16 @@ export async function saveSettingsToCloud(uid, updates) {
   const ref = userDocRef(uid);
   const snap = await getDoc(ref);
   const current = snap.exists() ? snap.data() : DEFAULT_SETTINGS;
+  const base = normalizeSettingsRates(current?.rates);
+  const { ghee: _legacyGhee, ...cleanCurrentRates } = current?.rates || {};
   const next = {
     ...DEFAULT_SETTINGS,
     ...current,
     ...updates,
-    rates: {
-      cow: Math.max(0, Number(updates?.rates?.cow ?? current?.rates?.cow ?? DEFAULT_SETTINGS.rates.cow) || 0),
-      buffalo: Math.max(0, Number(updates?.rates?.buffalo ?? current?.rates?.buffalo ?? DEFAULT_SETTINGS.rates.buffalo) || 0),
-      ghee: Math.max(0, Number(updates?.rates?.ghee ?? current?.rates?.ghee ?? DEFAULT_SETTINGS.rates.ghee) || 0),
-    },
+    rates: normalizeSettingsRates(
+      { ...cleanCurrentRates, ...(updates?.rates || {}) },
+      base
+    ),
     updatedAt: new Date().toISOString(),
   };
   await setDoc(ref, next, { merge: true });
@@ -204,9 +275,16 @@ export async function loadDashboardFromCloud(user, monthStr, dateStr) {
       paymentsList,
       monthStr
     );
+    const rawDayEntry = entryByKey[`${cust.id}_${dateStr}`] || null;
+    const dayEntry = rawDayEntry
+      ? {
+          ...rawDayEntry,
+          ...resolveEntryQuantities(rawDayEntry, cust),
+        }
+      : null;
     return {
       ...summary,
-      dayEntry: entryByKey[`${cust.id}_${dateStr}`] || null,
+      dayEntry,
     };
   });
 
@@ -250,7 +328,7 @@ export async function addCustomerToCloud(uid, { name, phone, primaryProduct, cus
     id,
     name: String(name || '').trim(),
     phone: String(phone || '').replace(/\D/g, '').slice(-10),
-    primaryProduct: ['cow', 'buffalo', 'ghee'].includes(primaryProduct)
+    primaryProduct: VALID_PRIMARY_PRODUCTS.includes(primaryProduct)
       ? primaryProduct
       : 'cow',
     customRates: normalizeCustomRates(customRates),
@@ -269,7 +347,7 @@ export async function updateCustomerInCloud(uid, id, { name, phone, primaryProdu
     ...existing,
     name: name !== undefined ? String(name).trim() || existing.name : existing.name,
     phone: phone !== undefined ? String(phone).replace(/\D/g, '').slice(-10) : existing.phone,
-    primaryProduct: ['cow', 'buffalo', 'ghee'].includes(primaryProduct)
+    primaryProduct: VALID_PRIMARY_PRODUCTS.includes(primaryProduct)
       ? primaryProduct
       : existing.primaryProduct,
     customRates: customRates !== undefined ? normalizeCustomRates(customRates) : (existing.customRates || {}),
@@ -303,16 +381,25 @@ export async function deleteCustomerFromCloud(uid, id) {
 
 export async function saveEntryToCloud(
   uid,
-  { customerId, date, cowLiters = 0, buffaloLiters = 0, gheeGrams = 0, note = '' }
+  {
+    customerId,
+    date,
+    cowLiters = 0,
+    buffaloLiters = 0,
+    cowGheeGrams = 0,
+    buffaloGheeGrams = 0,
+    note = '',
+  }
 ) {
   const key = `${customerId}_${date}`;
   const ref = doc(db, 'users', uid, 'entries', key);
 
   const c = Math.max(0, round2(cowLiters));
   const b = Math.max(0, round2(buffaloLiters));
-  const g = Math.max(0, Math.round(Number(gheeGrams || 0)));
+  const cg = Math.max(0, Math.round(Number(cowGheeGrams || 0)));
+  const bg = Math.max(0, Math.round(Number(buffaloGheeGrams || 0)));
 
-  if (c === 0 && b === 0 && g === 0) {
+  if (c === 0 && b === 0 && cg === 0 && bg === 0) {
     await deleteDoc(ref);
     return { ok: true, deleted: true, entry: null };
   }
@@ -324,7 +411,9 @@ export async function saveEntryToCloud(
     month: date.slice(0, 7),
     cowLiters: c,
     buffaloLiters: b,
-    gheeGrams: g,
+    cowGheeGrams: cg,
+    buffaloGheeGrams: bg,
+    gheeGrams: cg + bg,
     note: String(note || '').trim().slice(0, 140),
     updatedAt: new Date().toISOString(),
   };

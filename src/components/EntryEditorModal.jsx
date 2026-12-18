@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Milk, Sparkles, Trash2, X } from 'lucide-react';
-import { saveEntryToCloud } from '../services/dairyApi';
+import { resolveEntryQuantities, saveEntryToCloud } from '../services/dairyApi';
 import { formatGrams, formatPrettyDate, formatRupees, round2 } from '../utils/format';
 
 const MILK_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3];
@@ -19,20 +19,26 @@ export default function EntryEditorModal({
   const [milkType, setMilkType] = useState('cow');
   const [cowLiters, setCowLiters] = useState(0);
   const [buffaloLiters, setBuffaloLiters] = useState(0);
-  const [gheeGrams, setGheeGrams] = useState(0);
+  const [gheeType, setGheeType] = useState('cow');
+  const [cowGheeGrams, setCowGheeGrams] = useState(0);
+  const [buffaloGheeGrams, setBuffaloGheeGrams] = useState(0);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
-    const c = Number(entry?.cowLiters || 0);
-    const b = Number(entry?.buffaloLiters || 0);
-    const g = Number(entry?.gheeGrams || 0);
+    const {
+      cowLiters: c,
+      buffaloLiters: b,
+      cowGheeGrams: cg,
+      buffaloGheeGrams: bg,
+    } = resolveEntryQuantities(entry, customer);
 
     setCowLiters(c);
     setBuffaloLiters(b);
-    setGheeGrams(g);
+    setCowGheeGrams(cg);
+    setBuffaloGheeGrams(bg);
     setNote(entry?.note || '');
     setError('');
 
@@ -41,7 +47,23 @@ export default function EntryEditorModal({
     } else if (c > 0) {
       setMilkType('cow');
     } else {
-      setMilkType(customer?.primaryProduct === 'buffalo' ? 'buffalo' : 'cow');
+      setMilkType(
+        customer?.primaryProduct === 'buffalo' || customer?.primaryProduct === 'buffaloGhee'
+          ? 'buffalo'
+          : 'cow'
+      );
+    }
+
+    if (bg > 0 && cg === 0) {
+      setGheeType('buffalo');
+    } else if (cg > 0) {
+      setGheeType('cow');
+    } else {
+      setGheeType(
+        customer?.primaryProduct === 'buffalo' || customer?.primaryProduct === 'buffaloGhee'
+          ? 'buffalo'
+          : 'cow'
+      );
     }
   }, [isOpen, entry, customer]);
 
@@ -57,13 +79,24 @@ export default function EntryEditorModal({
     }
   };
 
+  const activeGheeGrams = gheeType === 'cow' ? cowGheeGrams : buffaloGheeGrams;
+  const setActiveGheeGrams = (val) => {
+    const num = Math.max(0, Math.round(Number(val || 0)));
+    if (gheeType === 'cow') {
+      setCowGheeGrams(num);
+    } else {
+      setBuffaloGheeGrams(num);
+    }
+  };
+
   const dayTotal = round2(
     Number(cowLiters || 0) * Number(rates?.cow || 0) +
       Number(buffaloLiters || 0) * Number(rates?.buffalo || 0) +
-      (Number(gheeGrams || 0) / 1000) * Number(rates?.ghee || 0)
+      (Number(cowGheeGrams || 0) / 1000) * Number(rates?.cowGhee || 0) +
+      (Number(buffaloGheeGrams || 0) / 1000) * Number(rates?.buffaloGhee || 0)
   );
 
-  async function submitEntry(cVal, bVal, gVal) {
+  async function submitEntry(cVal, bVal, cgVal, bgVal) {
     setSaving(true);
     setError('');
     try {
@@ -72,7 +105,8 @@ export default function EntryEditorModal({
         date,
         cowLiters: Number(cVal || 0),
         buffaloLiters: Number(bVal || 0),
-        gheeGrams: Number(gVal || 0),
+        cowGheeGrams: Number(cgVal || 0),
+        buffaloGheeGrams: Number(bgVal || 0),
         note,
       });
       onSaved?.();
@@ -205,20 +239,49 @@ export default function EntryEditorModal({
                 </span>
                 <div>
                   <h4 className="font-bold text-slate-900 text-sm">Ghee</h4>
-                  <p className="text-xs text-slate-500">₹{rates?.ghee}/kg</p>
+                  <p className="text-xs text-slate-500">
+                    Cow ₹{rates?.cowGhee}/kg • Buffalo ₹{rates?.buffaloGhee}/kg
+                  </p>
                 </div>
               </div>
-              <span className="text-xs font-semibold text-amber-800">
-                {gheeGrams > 0 ? formatGrams(gheeGrams) : '0g'}
+              <span className="text-xs font-semibold text-amber-800 text-right">
+                {cowGheeGrams > 0 && `${formatGrams(cowGheeGrams)} Cow `}
+                {buffaloGheeGrams > 0 && `${formatGrams(buffaloGheeGrams)} Buffalo`}
+                {cowGheeGrams === 0 && buffaloGheeGrams === 0 && '0g'}
               </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setGheeType('cow')}
+                className={`py-2 px-3 rounded-lg text-sm font-semibold border transition ${
+                  gheeType === 'cow'
+                    ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
+                    : 'bg-white text-slate-700 border-slate-200 hover:border-amber-300'
+                }`}
+              >
+                Cow Ghee {cowGheeGrams > 0 ? `(${formatGrams(cowGheeGrams)})` : ''}
+              </button>
+              <button
+                type="button"
+                onClick={() => setGheeType('buffalo')}
+                className={`py-2 px-3 rounded-lg text-sm font-semibold border transition ${
+                  gheeType === 'buffalo'
+                    ? 'bg-orange-600 text-white border-orange-600 shadow-sm'
+                    : 'bg-white text-slate-700 border-slate-200 hover:border-orange-300'
+                }`}
+              >
+                Buffalo Ghee {buffaloGheeGrams > 0 ? `(${formatGrams(buffaloGheeGrams)})` : ''}
+              </button>
             </div>
 
             <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
-                onClick={() => setGheeGrams(0)}
+                onClick={() => setActiveGheeGrams(0)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
-                  Number(gheeGrams) === 0
+                  Number(activeGheeGrams) === 0
                     ? 'bg-slate-800 text-white border-slate-800'
                     : 'bg-white text-slate-600 border-slate-200'
                 }`}
@@ -229,10 +292,12 @@ export default function EntryEditorModal({
                 <button
                   key={g}
                   type="button"
-                  onClick={() => setGheeGrams(g)}
+                  onClick={() => setActiveGheeGrams(g)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                    Number(gheeGrams) === g
-                      ? 'bg-amber-600 text-white border-amber-600'
+                    Number(activeGheeGrams) === g
+                      ? gheeType === 'cow'
+                        ? 'bg-amber-600 text-white border-amber-600'
+                        : 'bg-orange-600 text-white border-orange-600'
                       : 'bg-white text-slate-700 border-slate-200 hover:border-amber-400'
                   }`}
                 >
@@ -243,16 +308,16 @@ export default function EntryEditorModal({
 
             <div className="flex items-center gap-2">
               <label className="text-xs font-medium text-slate-600 shrink-0">
-                Custom (grams):
+                Custom ({gheeType === 'cow' ? 'Cow' : 'Buffalo'} Ghee g):
               </label>
               <input
                 type="number"
                 step="50"
                 min="0"
                 placeholder="0"
-                value={gheeGrams === 0 ? '' : gheeGrams}
+                value={activeGheeGrams === 0 ? '' : activeGheeGrams}
                 onChange={(e) =>
-                  setGheeGrams(
+                  setActiveGheeGrams(
                     e.target.value === '' ? 0 : Math.max(0, Number(e.target.value || 0))
                   )
                 }
@@ -295,7 +360,7 @@ export default function EntryEditorModal({
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => submitEntry(0, 0, 0)}
+                onClick={() => submitEntry(0, 0, 0, 0)}
                 title="Clear day to 0"
                 className="p-2.5 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50"
               >
@@ -305,7 +370,7 @@ export default function EntryEditorModal({
             <button
               type="button"
               disabled={saving}
-              onClick={() => submitEntry(cowLiters, buffaloLiters, gheeGrams)}
+              onClick={() => submitEntry(cowLiters, buffaloLiters, cowGheeGrams, buffaloGheeGrams)}
               className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-dairy-600 hover:bg-dairy-700 text-white font-semibold text-sm shadow-sm disabled:opacity-50"
             >
               <Check className="w-4 h-4" />

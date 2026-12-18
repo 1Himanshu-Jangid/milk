@@ -44,6 +44,14 @@ import {
   shiftMonthStr,
 } from '../utils/format';
 
+const PRODUCT_META = {
+  cow: { label: 'Cow Milk', badgeClass: 'bg-emerald-100 text-emerald-800' },
+  buffalo: { label: 'Buffalo Milk', badgeClass: 'bg-indigo-100 text-indigo-800' },
+  cowGhee: { label: 'Cow Ghee', badgeClass: 'bg-amber-100 text-amber-800' },
+  buffaloGhee: { label: 'Buffalo Ghee', badgeClass: 'bg-orange-100 text-orange-800' },
+  ghee: { label: 'Ghee', badgeClass: 'bg-amber-100 text-amber-800' },
+};
+
 export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
   const [tab, setTab] = useState('daily'); // 'daily' | 'bills' | 'customers' | 'settings'
   const [month, setMonth] = useState(getCurrentMonthStr());
@@ -69,7 +77,8 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
     primaryProduct: 'cow',
     cowRate: '',
     buffaloRate: '',
-    gheeRate: '',
+    cowGheeRate: '',
+    buffaloGheeRate: '',
   });
   const [installPrompt, setInstallPrompt] = useState(null);
   const [payForm, setPayForm] = useState({ amount: '', method: 'Cash', note: '' });
@@ -78,7 +87,8 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
     upiId: '',
     cow: 65,
     buffalo: 75,
-    ghee: 900,
+    cowGhee: 1000,
+    buffaloGhee: 900,
   });
 
   function showToast(msg) {
@@ -99,7 +109,8 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
           upiId: json.settings.upiId || '',
           cow: json.settings.rates?.cow ?? 65,
           buffalo: json.settings.rates?.buffalo ?? 75,
-          ghee: json.settings.rates?.ghee ?? 900,
+          cowGhee: json.settings.rates?.cowGhee ?? 1000,
+          buffaloGhee: json.settings.rates?.buffaloGhee ?? 900,
         });
       }
     } catch (err) {
@@ -140,11 +151,13 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
   const customers = dashboard?.customers || [];
 
   const counts = useMemo(() => {
-    const c = { all: customers.length, cow: 0, buffalo: 0, ghee: 0 };
+    const c = { all: customers.length, cow: 0, buffalo: 0, cowGhee: 0, buffaloGhee: 0 };
     for (const s of customers) {
-      if (s.customer.primaryProduct === 'cow') c.cow++;
-      else if (s.customer.primaryProduct === 'buffalo') c.buffalo++;
-      else if (s.customer.primaryProduct === 'ghee') c.ghee++;
+      const p = s.customer.primaryProduct;
+      if (p === 'cow') c.cow++;
+      else if (p === 'buffalo') c.buffalo++;
+      else if (p === 'cowGhee') c.cowGhee++;
+      else if (p === 'buffaloGhee') c.buffaloGhee++;
     }
     return c;
   }, [customers]);
@@ -165,10 +178,12 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
   const monthlyTotals = useMemo(() => {
     let cowLiters = 0;
     let buffaloLiters = 0;
-    let gheeGrams = 0;
+    let cowGheeGrams = 0;
+    let buffaloGheeGrams = 0;
     let cowAmount = 0;
     let buffaloAmount = 0;
-    let gheeAmount = 0;
+    let cowGheeAmount = 0;
+    let buffaloGheeAmount = 0;
     let totalBill = 0;
     let totalPaid = 0;
     let balanceDue = 0;
@@ -176,10 +191,12 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
     for (const s of customers) {
       cowLiters = round2(cowLiters + s.cowLiters);
       buffaloLiters = round2(buffaloLiters + s.buffaloLiters);
-      gheeGrams += s.gheeGrams;
+      cowGheeGrams += s.cowGheeGrams || 0;
+      buffaloGheeGrams += s.buffaloGheeGrams || 0;
       cowAmount = round2(cowAmount + s.cowAmount);
       buffaloAmount = round2(buffaloAmount + s.buffaloAmount);
-      gheeAmount = round2(gheeAmount + s.gheeAmount);
+      cowGheeAmount = round2(cowGheeAmount + (s.cowGheeAmount || 0));
+      buffaloGheeAmount = round2(buffaloGheeAmount + (s.buffaloGheeAmount || 0));
       totalBill = round2(totalBill + s.totalBill);
       totalPaid = round2(totalPaid + s.totalPaid);
       balanceDue = round2(balanceDue + s.balanceDue);
@@ -188,10 +205,12 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
     return {
       cowLiters,
       buffaloLiters,
-      gheeGrams,
+      cowGheeGrams,
+      buffaloGheeGrams,
       cowAmount,
       buffaloAmount,
-      gheeAmount,
+      cowGheeAmount,
+      buffaloGheeAmount,
       totalBill,
       totalPaid,
       balanceDue,
@@ -202,7 +221,8 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
     return {
       cow: Number(dashboard?.settings?.rates?.cow ?? 65),
       buffalo: Number(dashboard?.settings?.rates?.buffalo ?? 75),
-      ghee: Number(dashboard?.settings?.rates?.ghee ?? 900),
+      cowGhee: Number(dashboard?.settings?.rates?.cowGhee ?? 1000),
+      buffaloGhee: Number(dashboard?.settings?.rates?.buffaloGhee ?? 900),
     };
   }
 
@@ -214,7 +234,8 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
       primaryProduct: 'cow',
       cowRate: String(def.cow),
       buffaloRate: String(def.buffalo),
-      gheeRate: String(def.ghee),
+      cowGheeRate: String(def.cowGhee),
+      buffaloGheeRate: String(def.buffaloGhee),
     });
     setCustomerModal({ open: true, editing: null });
   }
@@ -225,10 +246,13 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
     setCustForm({
       name: cust.name,
       phone: cust.phone,
-      primaryProduct: cust.primaryProduct,
+      primaryProduct: cust.primaryProduct === 'ghee' ? 'cowGhee' : cust.primaryProduct,
       cowRate: String(cr.cow !== undefined ? cr.cow : def.cow),
       buffaloRate: String(cr.buffalo !== undefined ? cr.buffalo : def.buffalo),
-      gheeRate: String(cr.ghee !== undefined ? cr.ghee : def.ghee),
+      cowGheeRate: String(cr.cowGhee !== undefined ? cr.cowGhee : cr.ghee !== undefined ? cr.ghee : def.cowGhee),
+      buffaloGheeRate: String(
+        cr.buffaloGhee !== undefined ? cr.buffaloGhee : cr.ghee !== undefined ? cr.ghee : def.buffaloGhee
+      ),
     });
     setCustomerModal({ open: true, editing: cust });
   }
@@ -244,8 +268,11 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
     if (custForm.buffaloRate !== '' && Number(custForm.buffaloRate) !== def.buffalo) {
       customRates.buffalo = custForm.buffaloRate;
     }
-    if (custForm.gheeRate !== '' && Number(custForm.gheeRate) !== def.ghee) {
-      customRates.ghee = custForm.gheeRate;
+    if (custForm.cowGheeRate !== '' && Number(custForm.cowGheeRate) !== def.cowGhee) {
+      customRates.cowGhee = custForm.cowGheeRate;
+    }
+    if (custForm.buffaloGheeRate !== '' && Number(custForm.buffaloGheeRate) !== def.buffaloGhee) {
+      customRates.buffaloGhee = custForm.buffaloGheeRate;
     }
     const payload = {
       name: custForm.name,
@@ -308,7 +335,8 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
         rates: {
           cow: Number(settingsForm.cow),
           buffalo: Number(settingsForm.buffalo),
-          ghee: Number(settingsForm.ghee),
+          cowGhee: Number(settingsForm.cowGhee),
+          buffaloGhee: Number(settingsForm.buffaloGhee),
         },
       });
       showToast('Settings & rates saved');
@@ -355,7 +383,7 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 truncate">
-                {user.email} • Cow ₹{dashboard?.settings?.rates?.cow ?? 65}/L • Buffalo ₹{dashboard?.settings?.rates?.buffalo ?? 75}/L • Ghee ₹{dashboard?.settings?.rates?.ghee ?? 900}/kg
+                {user.email} • Cow ₹{dashboard?.settings?.rates?.cow ?? 65}/L • Buf ₹{dashboard?.settings?.rates?.buffalo ?? 75}/L • Cow Ghee ₹{dashboard?.settings?.rates?.cowGhee ?? 1000}/kg • Buf Ghee ₹{dashboard?.settings?.rates?.buffaloGhee ?? 900}/kg
               </p>
             </div>
           </div>
@@ -502,7 +530,8 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                   { id: 'all', label: `All (${counts.all})` },
                   { id: 'cow', label: `Cow Milk (${counts.cow})` },
                   { id: 'buffalo', label: `Buffalo Milk (${counts.buffalo})` },
-                  { id: 'ghee', label: `Ghee (${counts.ghee})` },
+                  { id: 'cowGhee', label: `Cow Ghee (${counts.cowGhee})` },
+                  { id: 'buffaloGhee', label: `Buffalo Ghee (${counts.buffaloGhee})` },
                 ].map((pill) => (
                   <button
                     key={pill.id}
@@ -531,9 +560,11 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                   ? round2(
                       (e.cowLiters || 0) * s.rates.cow +
                         (e.buffaloLiters || 0) * s.rates.buffalo +
-                        ((e.gheeGrams || 0) / 1000) * s.rates.ghee
+                        ((e.cowGheeGrams || 0) / 1000) * s.rates.cowGhee +
+                        ((e.buffaloGheeGrams || 0) / 1000) * s.rates.buffaloGhee
                     )
                   : 0;
+                const badge = PRODUCT_META[s.customer.primaryProduct] || PRODUCT_META.cow;
 
                 return (
                   <div
@@ -548,15 +579,9 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                           {s.customer.name}
                         </h3>
                         <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
-                            s.customer.primaryProduct === 'cow'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : s.customer.primaryProduct === 'buffalo'
-                              ? 'bg-indigo-100 text-indigo-800'
-                              : 'bg-amber-100 text-amber-800'
-                          }`}
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${badge.badgeClass}`}
                         >
-                          {s.customer.primaryProduct}
+                          {badge.label}
                         </span>
                         {s.customer.customRates &&
                           Object.keys(s.customer.customRates).length > 0 && (
@@ -578,9 +603,14 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                               {e.buffaloLiters}L Buffalo
                             </span>
                           )}
-                          {e.gheeGrams > 0 && (
+                          {e.cowGheeGrams > 0 && (
                             <span className="font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
-                              {formatGrams(e.gheeGrams)} Ghee
+                              {formatGrams(e.cowGheeGrams)} Cow Ghee
+                            </span>
+                          )}
+                          {e.buffaloGheeGrams > 0 && (
+                            <span className="font-semibold text-orange-800 bg-orange-100 px-2 py-0.5 rounded">
+                              {formatGrams(e.buffaloGheeGrams)} Buf Ghee
                             </span>
                           )}
                           <span className="font-bold text-slate-700">
@@ -663,7 +693,7 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
               <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
                 <p className="text-xs font-semibold text-emerald-700">Cow Milk</p>
                 <p className="text-lg font-extrabold text-slate-900 mt-1">
@@ -679,13 +709,20 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                 <p className="text-xs text-slate-500">{formatRupees(monthlyTotals.buffaloAmount)}</p>
               </div>
               <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
-                <p className="text-xs font-semibold text-amber-700">Ghee</p>
+                <p className="text-xs font-semibold text-amber-700">Cow Ghee</p>
                 <p className="text-lg font-extrabold text-slate-900 mt-1">
-                  {formatGrams(monthlyTotals.gheeGrams)}
+                  {formatGrams(monthlyTotals.cowGheeGrams)}
                 </p>
-                <p className="text-xs text-slate-500">{formatRupees(monthlyTotals.gheeAmount)}</p>
+                <p className="text-xs text-slate-500">{formatRupees(monthlyTotals.cowGheeAmount)}</p>
               </div>
-              <div className="bg-slate-900 text-white rounded-2xl p-3.5">
+              <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
+                <p className="text-xs font-semibold text-orange-700">Buffalo Ghee</p>
+                <p className="text-lg font-extrabold text-slate-900 mt-1">
+                  {formatGrams(monthlyTotals.buffaloGheeGrams)}
+                </p>
+                <p className="text-xs text-slate-500">{formatRupees(monthlyTotals.buffaloGheeAmount)}</p>
+              </div>
+              <div className="bg-slate-900 text-white rounded-2xl p-3.5 col-span-2 sm:col-span-1">
                 <p className="text-xs font-semibold text-emerald-400">Total Due</p>
                 <p className="text-lg font-extrabold mt-1">
                   {formatRupees(monthlyTotals.balanceDue)}
@@ -720,9 +757,14 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                           Buffalo: <strong>{s.buffaloLiters}L</strong> ({formatRupees(s.buffaloAmount)})
                         </span>
                       )}
-                      {s.gheeGrams > 0 && (
+                      {s.cowGheeGrams > 0 && (
                         <span>
-                          Ghee: <strong>{formatGrams(s.gheeGrams)}</strong> ({formatRupees(s.gheeAmount)})
+                          Cow Ghee: <strong>{formatGrams(s.cowGheeGrams)}</strong> ({formatRupees(s.cowGheeAmount)})
+                        </span>
+                      )}
+                      {s.buffaloGheeGrams > 0 && (
+                        <span>
+                          Buf Ghee: <strong>{formatGrams(s.buffaloGheeGrams)}</strong> ({formatRupees(s.buffaloGheeAmount)})
                         </span>
                       )}
                       {s.activeDays === 0 && (
@@ -825,6 +867,7 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
               {filteredCustomers.map(({ customer: c, rates }) => {
                 const cr = c.customRates || {};
                 const hasSpecial = Object.keys(cr).length > 0;
+                const badge = PRODUCT_META[c.primaryProduct] || PRODUCT_META.cow;
                 return (
                 <div
                   key={c.id}
@@ -833,8 +876,8 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-bold text-slate-900">{c.name}</h3>
-                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                        {c.primaryProduct}
+                      <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${badge.badgeClass}`}>
+                        {badge.label}
                       </span>
                       {hasSpecial && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">
@@ -846,7 +889,7 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                       {c.phone || 'No phone number'}
                       {hasSpecial && (
                         <span className="text-teal-700 font-semibold">
-                          {' '}• Cow ₹{rates.cow}/L • Buf ₹{rates.buffalo}/L • Ghee ₹{rates.ghee}/kg
+                          {' '}• Cow ₹{rates.cow}/L • Buf ₹{rates.buffalo}/L • Cow Ghee ₹{rates.cowGhee}/kg • Buf Ghee ₹{rates.buffaloGhee}/kg
                         </span>
                       )}
                     </p>
@@ -911,7 +954,7 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3 pt-2 border-t border-slate-100">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
                 <div>
                   <label className="block text-xs font-semibold text-emerald-700 mb-1">
                     Cow Milk (₹/L)
@@ -936,12 +979,23 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-amber-700 mb-1">
-                    Ghee (₹/kg)
+                    Cow Ghee (₹/kg)
                   </label>
                   <input
                     type="number"
-                    value={settingsForm.ghee}
-                    onChange={(e) => setSettingsForm({ ...settingsForm, ghee: e.target.value })}
+                    value={settingsForm.cowGhee}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, cowGhee: e.target.value })}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-orange-700 mb-1">
+                    Buffalo Ghee (₹/kg)
+                  </label>
+                  <input
+                    type="number"
+                    value={settingsForm.buffaloGhee}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, buffaloGhee: e.target.value })}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
                   />
                 </div>
@@ -1071,17 +1125,18 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                 >
                   <option value="cow">Cow Milk</option>
                   <option value="buffalo">Buffalo Milk</option>
-                  <option value="ghee">Ghee</option>
+                  <option value="cowGhee">Cow Ghee</option>
+                  <option value="buffaloGhee">Buffalo Ghee</option>
                 </select>
               </div>
               <div className="pt-2 border-t border-slate-100 space-y-2">
                 <p className="text-xs font-semibold text-slate-700">
                   Special Rates for This Customer <span className="font-normal text-slate-400">(optional)</span>
                 </p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-[11px] font-semibold text-emerald-700 mb-1">
-                      Cow (₹/L)
+                      Cow Milk (₹/L)
                     </label>
                     <input
                       type="number"
@@ -1095,7 +1150,7 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-indigo-700 mb-1">
-                      Buffalo (₹/L)
+                      Buffalo Milk (₹/L)
                     </label>
                     <input
                       type="number"
@@ -1109,15 +1164,29 @@ export default function OwnerDashboard({ user, onSwitchAccount, onSignOut }) {
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-amber-700 mb-1">
-                      Ghee (₹/kg)
+                      Cow Ghee (₹/kg)
                     </label>
                     <input
                       type="number"
                       min="0"
                       step="any"
-                      placeholder={`₹${dashboard?.settings?.rates?.ghee ?? 900}`}
-                      value={custForm.gheeRate}
-                      onChange={(e) => setCustForm({ ...custForm, gheeRate: e.target.value })}
+                      placeholder={`₹${dashboard?.settings?.rates?.cowGhee ?? 1000}`}
+                      value={custForm.cowGheeRate}
+                      onChange={(e) => setCustForm({ ...custForm, cowGheeRate: e.target.value })}
+                      className="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-orange-700 mb-1">
+                      Buffalo Ghee (₹/kg)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder={`₹${dashboard?.settings?.rates?.buffaloGhee ?? 900}`}
+                      value={custForm.buffaloGheeRate}
+                      onChange={(e) => setCustForm({ ...custForm, buffaloGheeRate: e.target.value })}
                       className="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm font-semibold"
                     />
                   </div>

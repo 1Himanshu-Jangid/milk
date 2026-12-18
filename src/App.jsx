@@ -319,7 +319,7 @@ export default function App() {
         <div className="space-y-1.5">
           <h1 className="text-2xl font-extrabold text-slate-900">My Milk Business</h1>
           <p className="text-xs text-slate-500">
-            Daily Cow Milk, Buffalo Milk & Ghee Register
+            Daily Cow Milk, Buffalo Milk, Cow Ghee & Buffalo Ghee Register
           </p>
         </div>
 

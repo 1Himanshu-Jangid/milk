@@ -52,8 +52,10 @@ export default function CalendarGrid({ month, dailyEntries = [], onSelectDate })
           const isToday = dateStr === todayStr;
           const hasCow = Number(entry?.cowLiters || 0) > 0;
           const hasBuf = Number(entry?.buffaloLiters || 0) > 0;
-          const hasGhee = Number(entry?.gheeGrams || 0) > 0;
-          const isEmpty = !entry || (!hasCow && !hasBuf && !hasGhee);
+          const hasCowGhee = Number(entry?.cowGheeGrams || 0) > 0;
+          const hasBufGhee = Number(entry?.buffaloGheeGrams || 0) > 0;
+          const hasLegacyGhee = !hasCowGhee && !hasBufGhee && Number(entry?.gheeGrams || 0) > 0;
+          const isEmpty = !entry || (!hasCow && !hasBuf && !hasCowGhee && !hasBufGhee && !hasLegacyGhee);
 
           return (
             <button
@@ -92,7 +94,17 @@ export default function CalendarGrid({ month, dailyEntries = [], onSelectDate })
                       {entry.buffaloLiters}L Buf
                     </div>
                   )}
-                  {hasGhee && (
+                  {hasCowGhee && (
+                    <div className="text-[10px] font-semibold px-1 py-0.5 rounded bg-amber-100 text-amber-800 truncate">
+                      {formatGrams(entry.cowGheeGrams)} Cow Ghee
+                    </div>
+                  )}
+                  {hasBufGhee && (
+                    <div className="text-[10px] font-semibold px-1 py-0.5 rounded bg-orange-100 text-orange-800 truncate">
+                      {formatGrams(entry.buffaloGheeGrams)} Buf Ghee
+                    </div>
+                  )}
+                  {hasLegacyGhee && (
                     <div className="text-[10px] font-semibold px-1 py-0.5 rounded bg-amber-100 text-amber-800 truncate">
                       {formatGrams(entry.gheeGrams)} Ghee
                     </div>

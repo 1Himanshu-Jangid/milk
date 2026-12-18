@@ -109,9 +109,15 @@ export function buildWhatsAppBillText({ dairyName, upiId, summary, includeDaily 
     lines.push('*Day-by-Day Record:*');
     for (const e of summary.dailyEntries) {
       const parts = [];
-      if (Number(e.cowLiters) > 0) parts.push(`${e.cowLiters}L Cow`);
-      if (Number(e.buffaloLiters) > 0) parts.push(`${e.buffaloLiters}L Buffalo`);
-      if (Number(e.gheeGrams) > 0) parts.push(`${formatGrams(e.gheeGrams)} Ghee`);
+      if (Number(e.cowLiters) > 0) parts.push(`${e.cowLiters}L Cow Milk`);
+      if (Number(e.buffaloLiters) > 0) parts.push(`${e.buffaloLiters}L Buffalo Milk`);
+      const cg = Number(e.cowGheeGrams || 0);
+      const bg = Number(e.buffaloGheeGrams || 0);
+      if (cg > 0) parts.push(`${formatGrams(cg)} Cow Ghee`);
+      if (bg > 0) parts.push(`${formatGrams(bg)} Buffalo Ghee`);
+      if (cg === 0 && bg === 0 && Number(e.gheeGrams) > 0) {
+        parts.push(`${formatGrams(e.gheeGrams)} Ghee`);
+      }
       lines.push(`${formatShortDate(e.date)}: ${parts.join(' + ')} (${formatRupees(e.dayAmount)})`);
     }
     lines.push('');
@@ -128,13 +134,23 @@ export function buildWhatsAppBillText({ dairyName, upiId, summary, includeDaily 
       `• Buffalo Milk: ${summary.buffaloLiters} L × ₹${summary.rates.buffalo} = *${formatRupees(summary.buffaloAmount)}*`
     );
   }
-  if (summary.gheeGrams > 0) {
+  if (summary.cowGheeGrams > 0) {
     lines.push(
-      `• Desi Ghee: ${formatGrams(summary.gheeGrams)} × ₹${summary.rates.ghee}/kg = *${formatRupees(summary.gheeAmount)}*`
+      `• Cow Ghee: ${formatGrams(summary.cowGheeGrams)} × ₹${summary.rates.cowGhee}/kg = *${formatRupees(summary.cowGheeAmount)}*`
+    );
+  }
+  if (summary.buffaloGheeGrams > 0) {
+    lines.push(
+      `• Buffalo Ghee: ${formatGrams(summary.buffaloGheeGrams)} × ₹${summary.rates.buffaloGhee}/kg = *${formatRupees(summary.buffaloGheeAmount)}*`
     );
   }
 
-  if (summary.cowLiters === 0 && summary.buffaloLiters === 0 && summary.gheeGrams === 0) {
+  if (
+    summary.cowLiters === 0 &&
+    summary.buffaloLiters === 0 &&
+    Number(summary.cowGheeGrams || 0) === 0 &&
+    Number(summary.buffaloGheeGrams || 0) === 0
+  ) {
     lines.push('• No purchases recorded this month (₹0)');
   }
 

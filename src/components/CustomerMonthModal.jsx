@@ -162,7 +162,7 @@ export default function CustomerMonthModal({
           </div>
 
           {summary && (
-            <div className="grid grid-cols-3 gap-2 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               <div className="bg-white rounded-xl border border-slate-200 p-3">
                 <p className="text-emerald-700 font-semibold">Cow Milk</p>
                 <p className="font-extrabold text-slate-900 text-sm mt-0.5">
@@ -178,11 +178,18 @@ export default function CustomerMonthModal({
                 <p className="text-slate-500">{formatRupees(summary.buffaloAmount)}</p>
               </div>
               <div className="bg-white rounded-xl border border-slate-200 p-3">
-                <p className="text-amber-700 font-semibold">Ghee</p>
+                <p className="text-amber-700 font-semibold">Cow Ghee</p>
                 <p className="font-extrabold text-slate-900 text-sm mt-0.5">
-                  {formatGrams(summary.gheeGrams)}
+                  {formatGrams(summary.cowGheeGrams)}
                 </p>
-                <p className="text-slate-500">{formatRupees(summary.gheeAmount)}</p>
+                <p className="text-slate-500">{formatRupees(summary.cowGheeAmount)}</p>
+              </div>
+              <div className="bg-white rounded-xl border border-slate-200 p-3">
+                <p className="text-orange-700 font-semibold">Buffalo Ghee</p>
+                <p className="font-extrabold text-slate-900 text-sm mt-0.5">
+                  {formatGrams(summary.buffaloGheeGrams)}
+                </p>
+                <p className="text-slate-500">{formatRupees(summary.buffaloGheeAmount)}</p>
               </div>
             </div>
           )}
@@ -243,9 +250,10 @@ export default function CustomerMonthModal({
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase">
                     <tr>
                       <th className="py-2.5 px-3 font-bold">Date</th>
-                      <th className="py-2.5 px-3 font-bold">Cow</th>
-                      <th className="py-2.5 px-3 font-bold">Buffalo</th>
-                      <th className="py-2.5 px-3 font-bold">Ghee</th>
+                      <th className="py-2.5 px-3 font-bold">Cow Milk</th>
+                      <th className="py-2.5 px-3 font-bold">Buf Milk</th>
+                      <th className="py-2.5 px-3 font-bold">Cow Ghee</th>
+                      <th className="py-2.5 px-3 font-bold">Buf Ghee</th>
                       <th className="py-2.5 px-3 font-bold text-right">Amount</th>
                       <th className="py-2.5 px-3 font-bold text-right">Action</th>
                     </tr>
@@ -253,7 +261,7 @@ export default function CustomerMonthModal({
                   <tbody className="divide-y divide-slate-100">
                     {rows.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-6 text-center text-slate-400">
+                        <td colSpan={7} className="py-6 text-center text-slate-400">
                           No purchases recorded in this month (₹0)
                         </td>
                       </tr>
@@ -278,7 +286,10 @@ export default function CustomerMonthModal({
                               {e?.buffaloLiters > 0 ? `${e.buffaloLiters} L` : '—'}
                             </td>
                             <td className="py-2 px-3 font-semibold text-amber-700">
-                              {e?.gheeGrams > 0 ? formatGrams(e.gheeGrams) : '—'}
+                              {e?.cowGheeGrams > 0 ? formatGrams(e.cowGheeGrams) : '—'}
+                            </td>
+                            <td className="py-2 px-3 font-semibold text-orange-700">
+                              {e?.buffaloGheeGrams > 0 ? formatGrams(e.buffaloGheeGrams) : '—'}
                             </td>
                             <td className="py-2 px-3 font-bold text-right text-slate-900">
                               {e ? formatRupees(e.dayAmount) : '₹0'}
@@ -305,7 +316,8 @@ export default function CustomerMonthModal({
                         <td className="py-2.5 px-3">Total</td>
                         <td className="py-2.5 px-3">{summary.cowLiters} L</td>
                         <td className="py-2.5 px-3">{summary.buffaloLiters} L</td>
-                        <td className="py-2.5 px-3">{formatGrams(summary.gheeGrams)}</td>
+                        <td className="py-2.5 px-3">{formatGrams(summary.cowGheeGrams)}</td>
+                        <td className="py-2.5 px-3">{formatGrams(summary.buffaloGheeGrams)}</td>
                         <td className="py-2.5 px-3 text-right">
                           {formatRupees(summary.totalBill)}
                         </td>
